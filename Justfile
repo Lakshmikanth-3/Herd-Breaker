@@ -36,7 +36,7 @@ test-integration:
 # --- Frontend (Vite + React) ---
 # Herd Lab works offline; Pool & Trade need frontend/.env.local (see .env.example).
 frontend:
-    cd frontend && npm install --no-fund --no-audit && npm run dev -- --host
+    @just -f frontend/Justfile dev
 
 build-frontend:
     @echo '{{BOLD + CYAN}}▶ frontend · building · Vite{{NORMAL}}'

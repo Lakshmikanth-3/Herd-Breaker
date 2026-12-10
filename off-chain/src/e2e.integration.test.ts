@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 
 import { config as loadDotenv } from "dotenv";
-import { type BuiltTx, MeshWallet, YaciProvider } from "@meshsdk/core";
+import { type BuiltTx, MeshWallet, TxBuildError, YaciProvider } from "@meshsdk/core";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { ADA, findSettingsUtxo, hasBundledBlueprint, HerdBreaker, type PoolDeployment } from "./herd.js";
@@ -116,9 +116,20 @@ describe.skipIf(!canRun)("Herd Breaker on a Yaci devnet", () => {
     const p = await herd.readPool(pool);
     expect(p.state.cooldownUntil).toBe(first.lo + PARAMS.cooldownMs);
 
-    // A clear during the cooldown: the validator rejects it at evaluation.
+    // A clear during the cooldown: past the window but before cooldown_until.
+    // The batch is selectable off-chain, but the validator rejects it when the
+    // builder evaluates the scripts.
     await waitUntil(provider, first.lo + PARAMS.windowMs + 1000);
-    await expect(clearNow(true)).rejects.toThrow();
+    const at = await chainTime(provider);
+    expect(at).toBeLessThan(first.lo + PARAMS.cooldownMs);
+    let error: unknown = null;
+    try {
+      await herd.buildClear(pool, await settingsUtxo(), PARAMS, at, undefined, true);
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(TxBuildError);
+    expect((error as TxBuildError).code).toBe("EVALUATION_FAILED");
 
     const second = await clearNow(); // waits out the cooldown
     expect(second.lo).toBeGreaterThanOrEqual(first.lo + PARAMS.cooldownMs);

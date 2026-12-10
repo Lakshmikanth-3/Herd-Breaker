@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { compare, DEFAULT_PARAMS, type OrderLike } from "herd-breaker-off-chain/math";
+import { arbitrage, compare, DEFAULT_PARAMS, type OrderLike, simulateSequential } from "herd-breaker-off-chain/math";
 
 import { LineChart } from "./LineChart";
 
@@ -42,8 +42,24 @@ export function HerdLab() {
 
   // Pool price over time. Sequential: all trades land in one block (t = 0).
   const herdSpot = [{ x: 0, y: start }, ...r.herd.windows.map((w) => ({ x: w.t / 1000, y: w.spotAfter }))];
+  // Sequential crashes in one block, then gets the same arbitrage model,
+  // sampled at the same times as the Herd Breaker windows.
   const end = Math.max(r.herd.totalMs / 1000, 10);
-  const seqSpot = [{ x: 0, y: start }, { x: 0.001, y: start * (1 - r.sequential.maxDropPct / 100) }, { x: end, y: start * (1 - r.sequential.maxDropPct / 100) }];
+  const seqAfter = useMemo(() => {
+    const orders: OrderLike[] = Array.from({ length: n }, () => ({
+      side: "SellA", amountIn: BigInt(ada) * UNIT, minOut: 1n, submittedAt: 0, deadline: 1e15,
+    }));
+    return simulateSequential(POOL, orders, DEFAULT_PARAMS.feeBps).pool;
+  }, [n, ada]);
+  const times = [...new Set([...r.herd.windows.map((w) => w.t / 1000), end])].filter((t) => t > 0);
+  const seqSpot = [
+    { x: 0, y: start },
+    { x: 0.001, y: Number(seqAfter.rb) / Number(seqAfter.ra) },
+    ...times.map((t) => {
+      const p = arbitrage(seqAfter, start, t * 1000, halfLife * 1000);
+      return { x: t, y: Number(p.rb) / Number(p.ra) };
+    }),
+  ];
 
   const better = ((r.herd.worst - r.sequential.worst) / r.sequential.worst) * 100;
   const noArb = halfLife === 0;
@@ -102,7 +118,7 @@ export function HerdLab() {
             </span>
           ) : (
             <>
-              The last agent gets <strong>{better >= 0 ? `${better.toFixed(1)}% more` : `${(-better).toFixed(1)}% less`}</strong> than
+              The worst-off agent gets <strong>{better >= 0 ? `${better.toFixed(1)}% more` : `${(-better).toFixed(1)}% less`}</strong> than
               in the sequential pool, and agents in the same window get the same price. The pool price moves at most{" "}
               <strong>{(cap / 100).toFixed(1)}% per window</strong>; across windows the total drop can be a little more,
               because arbitrage only partly refills the pool.
@@ -125,7 +141,7 @@ export function HerdLab() {
         </div>
         <div className="card">
           <h2>Pool price over time</h2>
-          <p className="sub">Herd Breaker clears in windows and pauses after a capped one; arbitrage works in the gaps.</p>
+          <p className="sub">Both pools get the same arbitrage model. The sequential pool crashes at once; Herd Breaker never moves more than the cap per window.</p>
           <LineChart
             series={[
               { name: "Herd Breaker", color: "var(--series-1)", points: herdSpot, step: true },

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 
 import { HerdLab } from "./HerdLab";
 
@@ -8,7 +8,14 @@ const PoolTrade = lazy(() => import("./PoolTrade"));
 type Tab = "lab" | "pool";
 
 export function App() {
-  const [tab, setTab] = useState<Tab>("lab");
+  const fromHash = (): Tab => (window.location.hash === "#pool" ? "pool" : "lab");
+  const [tab, setTabState] = useState<Tab>(fromHash);
+  useEffect(() => {
+    const on = () => setTabState(fromHash());
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
+  const setTab = (t: Tab) => { window.location.hash = t === "pool" ? "pool" : ""; setTabState(t); };
   return (
     <>
       <header>
