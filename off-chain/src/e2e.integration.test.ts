@@ -91,7 +91,8 @@ describe.skipIf(!canRun)("Herd Breaker on a Yaci devnet", () => {
     const now = await chainTime(provider);
     await send(
       await herd.placeOrders(pool, Array.from({ length: 10 }, (_, i) => ({
-        side: "SellA" as const, amountIn: 20n * UNIT, minOut: 1n, deadline: now + 3_600_000, submittedAt: now + i,
+        // 10 × 10 ADA into 10,000 ADA moves the price ~2%: under the 3% cap
+        side: "SellA" as const, amountIn: 10n * UNIT, minOut: 1n, deadline: now + 3_600_000, submittedAt: now + i,
       })), PARAMS.clearerFeeLovelace),
       provider, address,
     );
@@ -103,15 +104,18 @@ describe.skipIf(!canRun)("Herd Breaker on a Yaci devnet", () => {
   }, 600_000);
 
   it("caps a big herd, enforces the cooldown on-chain, then clears the rest", async () => {
+    while ((await herd.listOrders(pool)).length > 0) await clearNow();
     const now = await chainTime(provider);
+    // 20 × 10 ADA (~0.2% each, ~4% total): the batch stops just under the 3%
+    // cap, which is above the 2.4% cooldown trigger.
     await send(
-      await herd.placeOrders(pool, Array.from({ length: 6 }, (_, i) => ({
-        side: "SellA" as const, amountIn: 60n * UNIT, minOut: 1n, deadline: now + 3_600_000, submittedAt: now + i,
+      await herd.placeOrders(pool, Array.from({ length: 20 }, (_, i) => ({
+        side: "SellA" as const, amountIn: 10n * UNIT, minOut: 1n, deadline: now + 3_600_000, submittedAt: now + i,
       })), PARAMS.clearerFeeLovelace),
       provider, address,
     );
     const first = await clearNow();
-    expect(first.batch.included.length).toBeLessThan(6);
+    expect(first.batch.included.length).toBeLessThan(20);
     expect(first.batch.capped).toBe(true);
     const p = await herd.readPool(pool);
     expect(p.state.cooldownUntil).toBe(first.lo + PARAMS.cooldownMs);

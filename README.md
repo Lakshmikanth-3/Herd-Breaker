@@ -75,7 +75,7 @@ own Blockfrost or Koios key, and the `deployment.<network>.json` that
 
 - **On-chain:** 54 Aiken tests, covering the clearing math, valid batches (sells, buys, mixed), and attacks: underpayment by one unit, wrong address, missing tag, skimmed price, `k` decrease, breaker, window, cooldown, back-dated validity, deadline, batch size, pause, cooldown not recorded, reserves taken, junk tokens, unparseable order input, missing NFT, order Fill without Clear, a pool naming another order script, cancel/expire, create and LP paths.
 - **Off-chain:** 24 vitest tests, including 200 random batches checked against the TypeScript mirror of the on-chain verifier, and owner address round-trips.
-- **Devnet end-to-end:** `off-chain/src/e2e.integration.test.ts` covers 10 sellers in one batch, a capped batch with the cooldown enforced on-chain, cancel, expire, and LP. It runs under `just test` when Yaci DevKit is available (Linux / macOS).
+- **Devnet end-to-end:** `off-chain/src/e2e.integration.test.ts` covers 10 sellers in one batch, a capped batch with the cooldown enforced on-chain, cancel, expire, and LP. It runs under `just test` when Yaci DevKit is available (Linux / macOS); all 4 pass on a Yaci devnet. Measured: a 15-order Clear uses 7.7M mem / 3.2B steps and is 11.5 KB.
 
 ## Deployment
 

@@ -94,5 +94,5 @@ Deposit: `minted·Ra ≤ lp·ΔA` and `minted·Rb ≤ lp·ΔB`. Withdraw: `(Ra�
 - **Inclusion order is not enforced on-chain.** Oldest-first is the clearer's policy (the validator can't see excluded orders). A clearer can delay orders; anyone can run a competing clearer. `submitted_at` is self-reported.
 - **Cooldown griefing.** One large order near the cap starts a cooldown; repeated, it slows the pool. Costs the attacker price impact.
 - **Latency.** At least one window per batch, plus cooldowns.
-- **Execution budget.** `aiken check` puts a 20-order Clear at ~12M mem / 5B cpu (pool + 20 order scripts), close to the per-tx limit; confirm on a devnet before relying on 20.
+- **Execution budget.** Measured on a Yaci devnet (scripts inline, no reference scripts): 10 orders 5.0M mem / 2.0B steps / 10.5 KB; 15 orders 7.7M mem / 3.2B steps / 11.5 KB. About +0.5M mem and +210 B per order, so 20 orders ≈ 10.2M mem / 4.2B steps / 12.6 KB, under the 14M / 10B / 16 KB limits. `max_orders_per_batch = 20`.
 - **One pool per deployment; single pool UTxO** (clearers and LPs contend for it).
