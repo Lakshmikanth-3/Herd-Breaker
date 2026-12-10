@@ -26,3 +26,6 @@ Thumbs.db
 
 # Devnet logs
 .yaci-devnet.log
+
+# local secrets
+.env
