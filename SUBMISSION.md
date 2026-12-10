@@ -1,0 +1,64 @@
+# Herd Breaker: submission kit
+
+Everything needed to finish the Cardano DevX Hackathon submission (due 13 Dec 2026, 23:30 IST).
+
+- Pitch deck: https://claude.ai/artifact/Eup7hyv6MhEYd8Ti8Akjik (export as PDF or .pptx from Share › Export)
+- Repo: https://github.com/Lakshmikanth-3/Herd-Breaker
+
+## 1. Deploy to preprod
+
+You need a free Demeter API key for Cardano preprod (https://demeter.run) and a test wallet funded from the preprod faucet (https://docs.cardano.org/cardano-testnets/tools/faucet).
+
+Add these to the root `.env` yourself; never commit it:
+
+```
+CARDANO_NETWORK=preprod
+DEMETER_API_KEY=<your key>
+MNEMONIC=<24 words of a TEST wallet only>
+```
+
+Leave `INDEXER_URL` blank so the CLI uses Demeter instead of the devnet. Then:
+
+```
+just build
+cd off-chain
+npm start -- status            # shows the wallet and balance
+npm start -- settings-init     # creates the Settings UTxO (cap, cooldown, fees)
+npm start -- pool-create       # mints the pool NFT; writes deployment.preprod.json
+npm start -- order ...         # place a few test orders
+npm start -- clear             # clear them in one batch
+```
+
+Copy the transaction hashes from the output into the form (step 3) and the README.
+
+## 2. Demo video script (about 3 minutes)
+
+| Time | Show | Say |
+|---|---|---|
+| 0:00 | Landing page hero | “AI trading bots read the same signals and sell at the same moment. In a normal pool that crashes the price, and the last bot in line pays for everyone.” |
+| 0:25 | Scroll: bots, panic, fire | “Here ten bots panic. Each sale moves the price for the next one: 10 different prices, and a 9.3% crash in one block.” |
+| 0:50 | Scroll: Batch / Breaker / Cooldown | “Herd Breaker batches orders in the same window at one fair price, caps the move at 3% per window, then cools down so arbitrage can refill the pool.” |
+| 1:20 | Herd Lab, move the sliders | “Same panic, side by side. The worst-off agent gets 0.3922 instead of 0.3635, and the pool never drops more than 3% per window.” |
+| 1:50 | Terminal: `npm start -- clear`, then the tx on a preprod explorer | “The clearer proposes the price off-chain. The Aiken contract checks every payout, the price, the cap and the cooldown before it accepts the batch.” |
+| 2:30 | Test output: 54 on-chain, 4/4 e2e | “54 on-chain checks including attacks, and end-to-end tests on a devnet.” |
+| 2:50 | Closing slide | “Herd Breaker: fair prices, calm pools.” |
+
+## 3. Form answers
+
+**Project name:** Herd Breaker
+
+**One-liner:** A Cardano trading pool that stays fair when AI bots panic together: one uniform price per window, a price breaker and a cooldown, all verified on-chain.
+
+**Problem:** More DEX trading is done by AI agents that share signals and strategies. When one alarm fires, they sell at once. A normal constant-product pool fills them one after another, so the price crashes and the last seller gets the worst price.
+
+**Solution:** Orders in the same time window clear together at a single uniform price. A clearer computes the price off-chain; the Aiken validator verifies it (CPMM invariant, optimal to one tick, correct payout per order), limits the post-clear price move to 3% per window, and enforces a cooldown. Users can cancel or reclaim expired orders.
+
+**Results (simulation, 10 agents × 5,000 ADA, 1M ADA / 400k USDM pool):** worst price 0.3922 vs 0.3635 in a normal pool; max drop 3% per window vs 9.3% in one block; one price per window vs ten.
+
+**Tech:** Aiken (Plutus V3), contracts-library Settings, MeshJS 2, React + three.js frontend, Yaci DevKit devnet.
+
+**Testing:** 54 on-chain checks, 24 off-chain unit tests, 4/4 end-to-end tests on a devnet.
+
+**Preprod transactions:** [paste hashes after step 1]
+
+**Team:** Lakshmi Kanth S, [teammates]
