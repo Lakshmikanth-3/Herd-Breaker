@@ -275,12 +275,12 @@ function Fire({ mode }: { mode: React.MutableRefObject<Mode> }) {
     for (let i = 0; i < N; i++) {
       const [a, b, c] = seed[i];
       const life = (t * (0.6 + a * 0.6) + b) % 1;
-      const r = (1 - life) * 0.32 * (0.4 + c);
+      const r = (1 - life) * (1 - life) * 0.7 * (0.35 + c) + Math.sin(t * 9 + a * 30) * 0.04 * life;
       const th = c * 40 + t;
       pos[i * 3] = Math.cos(th) * r;
-      pos[i * 3 + 1] = life * 1.4;
+      pos[i * 3 + 1] = life * (0.9 + 0.5 * a) + Math.sin(t * 13 + c * 20) * 0.03;
       pos[i * 3 + 2] = Math.sin(th) * r;
-      col[i * 3] = 1; col[i * 3 + 1] = 0.85 - life * 0.7; col[i * 3 + 2] = 0.25 - life * 0.25;
+      col[i * 3] = 1; col[i * 3 + 1] = Math.max(0.05, 0.9 - life * 1.3); col[i * 3 + 2] = Math.max(0, 0.35 - life * 1.2);
     }
     const g = ref.current?.geometry;
     if (g) { (g.attributes.position as THREE.BufferAttribute).needsUpdate = true; (g.attributes.color as THREE.BufferAttribute).needsUpdate = true; }
@@ -292,7 +292,7 @@ function Fire({ mode }: { mode: React.MutableRefObject<Mode> }) {
           <bufferAttribute attach="attributes-position" args={[pos, 3]} />
           <bufferAttribute attach="attributes-color" args={[col, 3]} />
         </bufferGeometry>
-        <pointsMaterial size={0.06} vertexColors transparent depthWrite={false} blending={THREE.AdditiveBlending} />
+        <pointsMaterial size={0.09} vertexColors transparent depthWrite={false} blending={THREE.AdditiveBlending} />
       </points>
       <pointLight color="#ff7a2a" intensity={6} distance={6} position={[0, 0.6, 0]} />
     </group>
@@ -470,6 +470,7 @@ function World({ mode, onPrice }: { mode: Mode; onPrice?: PriceListener }) {
   const timer = useRef(0);
   const last = useRef<Mode>(mode);
   const cam = useRef(new THREE.Vector3(0, 3.2, 7.2));
+  const sideX = useRef(0);
   const price = useRef(1);
 
   useFrame(({ camera }, dt) => {
@@ -487,16 +488,19 @@ function World({ mode, onPrice }: { mode: Mode; onPrice?: PriceListener }) {
 
     const views: Record<Mode, [number, number, number]> = {
       hero: [0, 2.6, 6.6], robots: [0, 3.4, 7.4], panic: [0.6, 3.0, 7.6],
-      batch: [3.2, 3.4, 6.6], chain: [0.4, 2.2, 7.4], trust: [0, 1.6, 6.2],
+      batch: [3.2, 3.4, 6.6], chain: [0.4, 2.2, 7.4], trust: [0, 1.6, 9.5],
     };
     const v = views[m];
+    const wide = (camera as THREE.PerspectiveCamera).aspect > 1.25;
+    const side = !wide ? 0 : m === "robots" || m === "batch" ? -2.6 : m === "panic" || m === "chain" ? 2.6 : 0;
+    sideX.current = ease(sideX.current, side, 1.6, dt);
     cam.current.set(
-      ease(camera.position.x, v[0], 1.6, dt),
+      ease(camera.position.x, v[0] + side, 1.6, dt),
       ease(camera.position.y, v[1], 1.6, dt),
       ease(camera.position.z, v[2], 1.6, dt),
     );
     camera.position.copy(cam.current);
-    camera.lookAt(0, m === "hero" ? 0.7 : m === "chain" || m === "trust" ? 0.6 : -0.2, 0);
+    camera.lookAt(sideX.current, m === "hero" ? 0.7 : m === "chain" || m === "trust" ? 0.6 : -0.2, 0);
   });
 
   const showPool = mode !== "trust";

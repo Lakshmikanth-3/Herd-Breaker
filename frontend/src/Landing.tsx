@@ -70,7 +70,7 @@ export function Landing() {
       <section id="hero" ref={reg("hero")} className="sec sec-hero">
         <h1 className="display">Trading that stays calm<br />when the bots panic</h1>
         <p className="mono lead">
-          A batch-clearing pool on Cardano. One fair price per window,<br />
+          A batch-clearing pool on Cardano. One fair price per window, 
           a price breaker and a cooldown, enforced on-chain.
         </p>
         <div className="ctas">
@@ -82,7 +82,7 @@ export function Landing() {
       <section id="bots" ref={reg("bots")} className="sec sec-left">
         <h2 className="display-2">AI bots trade<br />the same way</h2>
         <p className="mono">
-          More and more DEX trading is done by AI agents.<br />
+          More and more DEX trading is done by AI agents. 
           Most of them read the same signals and run the same strategies.
         </p>
       </section>
@@ -90,8 +90,8 @@ export function Landing() {
       <section id="panic" ref={reg("panic")} className="sec sec-right">
         <h2 className="display-2">One alarm.<br />Every bot sells.</h2>
         <p className="mono">
-          A normal pool fills them one after another. Each one pays the price the<br />
-          last one left. The last bot in line gets the worst price, and the pool<br />
+          A normal pool fills them one after another. Each one pays the price the 
+          last one left. The last bot in line gets the worst price, and the pool 
           price crashes far below the market price in a single block.
         </p>
       </section>
@@ -108,7 +108,7 @@ export function Landing() {
       <section id="numbers" ref={reg("numbers")} className="sec sec-split">
         <div>
           <h2 className="display-2">No more<br />last in line</h2>
-          <p className="mono">10 bots each sell 5,000 ADA into a<br />1M ADA / 400k USDM pool at the same moment.</p>
+          <p className="mono">10 bots each sell 5,000 ADA into a 1M ADA / 400k USDM pool at the same moment.</p>
         </div>
         <table className="cmp">
           <thead><tr><th></th><th><Mark size={12} /> Herd Breaker</th><th>Normal pool</th></tr></thead>
@@ -125,8 +125,8 @@ export function Landing() {
       <section id="chain" ref={reg("chain")} className="sec sec-right">
         <h2 className="display-2">Verified<br />on-chain</h2>
         <p className="mono">
-          Anyone can run a clearer. The smart contract does not trust it:<br />
-          it checks every payout, the price, the cap and the cooldown<br />
+          Anyone can run a clearer. The smart contract does not trust it: 
+          it checks every payout, the price, the cap and the cooldown 
           before a batch becomes a block.
         </p>
       </section>
