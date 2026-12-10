@@ -2,38 +2,46 @@ use cardano/assets.{AssetName, PolicyId}
 use cardano/transaction.{Transaction}
 use contracts_library/settings/utils.{get_settings_datum}
 
-// This module only *reads* the Settings UTxO. The Settings validator itself is
-// not compiled here and is not in blueprint/plutus.json: it ships precompiled in
-// the `@contracts-library/meshjs` npm package, which the off-chain component
-// uses to deploy and update it (from the project root):
-//
-//   just -f off-chain/Justfile settings-init   # launch it (pause_protocol = false)
-//   just -f off-chain/Justfile pause           # set pause_protocol = true
-//   just -f off-chain/Justfile unpause         # set pause_protocol = false
-//
-// The gift card is bound to that deployment's settings NFT through the
-// `redeem` validator's parameters.
+// Herd Breaker reads its parameters from a contracts-library Settings UTxO
+// (the `settings_typed` variant). Its `current` value must be shaped
+// `Constr(0, [_])`, so every parameter is wrapped in one `params` field.
+// Changes go through the library's propose/apply flow with a delay, so a
+// pool's rules can't be changed in the same block they are used.
 
-/// The protocol-wide settings stored in the contracts-library Settings UTxO
-/// (its datum's `current` field). A single-field record encodes as
-/// `Constr(0, [_])`, the shape the library's `settings_typed` validator
-/// requires (the variant this project deploys). To hold more settings, wrap
-/// them in that single field (e.g. `ProtocolSettings { params: Params }`), or
-/// build your own Settings validator with contracts-library-aiken.
-pub type ProtocolSettings {
-  pause_protocol: Bool,
+pub type HerdParams {
+  /// Stops new batches from clearing. Cancel and Expire always work.
+  pause_orders: Bool,
+  /// Swap fee in basis points, charged on what the pool receives net.
+  fee_bps: Int,
+  /// Minimum time between two batches (POSIX ms).
+  window_ms: Int,
+  /// Breaker: most the pool price may move in one batch (bps).
+  max_batch_move_bps: Int,
+  /// A move at or above this starts a cooldown (bps).
+  cap_trigger_bps: Int,
+  /// Speed bump after a capped batch (ms).
+  cooldown_ms: Int,
+  /// Optimality tolerance for the clearing price (bps).
+  price_tick_bps: Int,
+  /// Lovelace each order pays the clearer.
+  clearer_fee_lovelace: Int,
+  /// Most orders one batch may hold (execution budget).
+  max_orders_per_batch: Int,
 }
 
-/// Read the settings from the transaction's reference input that holds the
-/// settings NFT. Fails if that reference input is missing or malformed.
-/// `settings_policy` and `settings_token_name` must come from validator
+pub type HerdSettings {
+  params: HerdParams,
+}
+
+/// Read the parameters from the reference input holding the settings NFT.
+/// `settings_policy` / `settings_token_name` must come from validator
 /// parameters, never from a datum or redeemer.
 pub fn read(
   tx: Transaction,
   settings_policy: PolicyId,
   settings_token_name: AssetName,
-) -> ProtocolSettings {
+) -> HerdParams {
   let datum = get_settings_datum(tx, settings_policy, settings_token_name)
-  expect settings: ProtocolSettings = datum.current
-  settings
+  expect settings: HerdSettings = datum.current
+  settings.params
 }
