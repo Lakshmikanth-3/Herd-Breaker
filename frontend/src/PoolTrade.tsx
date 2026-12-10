@@ -1,0 +1,199 @@
+import { useCallback, useEffect, useState } from "react";
+import { BlockfrostProvider, BrowserWallet, KoiosProvider } from "@meshsdk/core";
+import {
+  HerdBreaker, HerdSettingsInstance, type OrderState, type PoolDeployment,
+  type SettingsDeployment, settingsRefFor,
+} from "herd-breaker-off-chain";
+import type { UTxO } from "@meshsdk/core";
+
+// Pool + Trade: read the live pool, place / cancel orders with a CIP-30
+// wallet. Needs VITE_BLOCKFROST_PROJECT_ID (or VITE_KOIOS_TOKEN) and the
+// deployment file written by the off-chain CLI (`pool-create`).
+
+type Deployment = { settings: SettingsDeployment; pool: PoolDeployment };
+
+const env = import.meta.env;
+const network = (env.VITE_CARDANO_NETWORK ?? "preprod") as "preprod" | "preview" | "mainnet";
+
+function makeProvider() {
+  if ((env.VITE_PROVIDER ?? "blockfrost") === "koios") {
+    return new KoiosProvider(network === "mainnet" ? "api" : network, env.VITE_KOIOS_TOKEN);
+  }
+  if (!env.VITE_BLOCKFROST_PROJECT_ID) return null;
+  return new BlockfrostProvider(env.VITE_BLOCKFROST_PROJECT_ID);
+}
+
+const fmt = (x: bigint) => (Number(x) / 1e6).toLocaleString("en-US", { maximumFractionDigits: 4 });
+
+export default function PoolTrade() {
+  const [dep, setDep] = useState<Deployment | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [wallets, setWallets] = useState<{ id: string; name: string }[]>([]);
+  const [wallet, setWallet] = useState<BrowserWallet | null>(null);
+  const [pool, setPool] = useState<{ ra: bigint; rb: bigint; nextAt: number; cooling: boolean } | null>(null);
+  const [orders, setOrders] = useState<(OrderState & { utxo: UTxO })[]>([]);
+  const [mine, setMine] = useState<string>("");
+  const [now, setNow] = useState(Date.now());
+  const [form, setForm] = useState({ side: "SellA", amount: "100", minOut: "0", minutes: "30" });
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const provider = makeProvider();
+
+  useEffect(() => {
+    fetch(env.VITE_DEPLOYMENT_JSON ?? "./deployment.preprod.json")
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`deployment file: HTTP ${r.status}`))))
+      .then(setDep)
+      .catch((e) => setErr(String(e.message ?? e)));
+    BrowserWallet.getAvailableWallets().then((ws) => setWallets(ws.map((w) => ({ id: w.id, name: w.name }))));
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+
+  const client = useCallback(() => {
+    if (!provider || !dep) return null;
+    const w = wallet ?? ({} as never);
+    return {
+      herd: new HerdBreaker({ provider, network, wallet: w, networkId: network === "mainnet" ? 1 : 0 }),
+      settings: new HerdSettingsInstance({ provider, network, wallet: w, deployment: dep.settings }),
+    };
+  }, [provider, dep, wallet]);
+
+  const refresh = useCallback(async () => {
+    const c = client();
+    if (!c || !dep) return;
+    try {
+      const st = await c.settings.read();
+      const p = await c.herd.readPool(dep.pool);
+      setPool({
+        ra: p.ra, rb: p.rb,
+        nextAt: c.herd.nextClearAt(p.state, st.params),
+        cooling: p.state.cooldownUntil > Date.now(),
+      });
+      setOrders(await c.herd.listOrders(dep.pool, st.params.clearerFeeLovelace));
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
+  }, [client, dep]);
+
+  useEffect(() => {
+    refresh();
+    const t = setInterval(refresh, 15_000);
+    return () => clearInterval(t);
+  }, [refresh]);
+
+  async function connect(id: string) {
+    const w = await BrowserWallet.enable(id);
+    setWallet(w);
+    const addr = await w.getChangeAddress();
+    setMine(addr);
+  }
+
+  async function run(label: string, f: () => Promise<{ sign(): Promise<unknown>; submit(): Promise<unknown>; txHash: string }>) {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const built = await f();
+      await built.sign();
+      await built.submit();
+      setMsg(`${label}: ${built.txHash}`);
+      setTimeout(refresh, 20_000);
+    } catch (e) {
+      setMsg(`${label} failed: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!provider) {
+    return (
+      <div className="card">
+        <h2>Pool & Trade</h2>
+        <p className="sub">Set <code>VITE_BLOCKFROST_PROJECT_ID</code> (or <code>VITE_PROVIDER=koios</code>) in <code>frontend/.env.local</code> — see <code>.env.example</code>. The Herd Lab works without it.</p>
+      </div>
+    );
+  }
+  if (err && !dep) return <div className="card"><h2>Pool & Trade</h2><p className="sub warn">{err}</p></div>;
+
+  const spot = pool ? Number(pool.rb) / Number(pool.ra) : 0;
+  const wait = pool ? Math.max(0, Math.ceil((pool.nextAt - now) / 1000)) : 0;
+  const c = client();
+
+  return (
+    <>
+      <div className="card">
+        <h2>Pool</h2>
+        {pool ? (
+          <div className="tiles">
+            <div className="tile"><div className="label">Reserves</div><div className="row"><span className="v">{fmt(pool.ra)} ADA</span></div><div className="row"><span className="v">{fmt(pool.rb)} USDM</span></div></div>
+            <div className="tile"><div className="label">Pool price</div><div className="row"><span className="v">{spot.toFixed(6)} USDM/ADA</span></div></div>
+            <div className="tile"><div className="label">Next batch</div><div className="row"><span className="v">{wait === 0 ? "ready" : `in ${Math.floor(wait / 60)}:${String(wait % 60).padStart(2, "0")}`}</span></div></div>
+            <div className="tile"><div className="label">Breaker</div><div className="row"><span className="v">
+              <span className="status-dot" style={{ background: pool.cooling ? "var(--warn)" : "var(--good)" }} />
+              {pool.cooling ? "Cooling down" : "Open"}
+            </span></div></div>
+          </div>
+        ) : <p className="sub">Reading pool…</p>}
+        {err && <p className="note warn">{err}</p>}
+      </div>
+
+      <div className="card">
+        <h2>Trade</h2>
+        {!wallet ? (
+          <div className="controls">
+            {wallets.length === 0 && <span className="note">No CIP-30 wallet found in this browser.</span>}
+            {wallets.map((w) => <button key={w.id} className="btn secondary" onClick={() => connect(w.id)}>Connect {w.name}</button>)}
+          </div>
+        ) : (
+          <>
+            <p className="sub">Connected: {mine.slice(0, 18)}…{mine.slice(-6)}. Your order joins the next batch; everyone in it gets the same price.</p>
+            <div className="controls">
+              <label className="field">Side
+                <select value={form.side} onChange={(e) => setForm({ ...form, side: e.target.value })}>
+                  <option value="SellA">Sell ADA for USDM</option>
+                  <option value="BuyA">Buy ADA with USDM</option>
+                </select>
+              </label>
+              <label className="field">Amount ({form.side === "SellA" ? "ADA" : "USDM"})
+                <input value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} inputMode="decimal" />
+              </label>
+              <label className="field">Minimum to receive
+                <input value={form.minOut} onChange={(e) => setForm({ ...form, minOut: e.target.value })} inputMode="decimal" />
+              </label>
+              <label className="field">Deadline (minutes)
+                <input value={form.minutes} onChange={(e) => setForm({ ...form, minutes: e.target.value })} inputMode="numeric" />
+              </label>
+              <button className="btn" disabled={busy || !c || !dep} onClick={() => run("Order placed", () => c!.herd.placeOrder(dep!.pool, {
+                side: form.side as "SellA" | "BuyA",
+                amountIn: BigInt(Math.round(Number(form.amount) * 1e6)),
+                minOut: BigInt(Math.round(Number(form.minOut) * 1e6)),
+                deadline: Date.now() + Number(form.minutes) * 60_000,
+              }))}>Place order</button>
+            </div>
+          </>
+        )}
+        {msg && <p className="note" style={{ marginTop: 10 }}>{msg}</p>}
+      </div>
+
+      <div className="card">
+        <h2>Waiting orders ({orders.length})</h2>
+        <table>
+          <thead><tr><th>Side</th><th>Amount</th><th>Min out</th><th>Deadline</th><th></th></tr></thead>
+          <tbody>
+            {orders.sort((a, b) => a.submittedAt - b.submittedAt).map((o) => (
+              <tr key={o.utxo.input.txHash + o.utxo.input.outputIndex}>
+                <td>{o.side === "SellA" ? "Sell ADA" : "Buy ADA"}</td>
+                <td>{fmt(o.amountIn)}</td>
+                <td>{fmt(o.minOut)}</td>
+                <td>{new Date(o.deadline).toLocaleTimeString()}</td>
+                <td>{o.ownerAddr === mine && c && dep && (
+                  <button className="btn secondary" disabled={busy} onClick={() => run("Cancelled", () => c.herd.cancelOrder(dep.pool, o))}>Cancel</button>
+                )}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {dep && <p className="note">Settings NFT {settingsRefFor(dep.settings, network === "mainnet" ? 1 : 0).policyId.slice(0, 12)}… · pool seed {dep.pool.seed.txHash.slice(0, 12)}…#{dep.pool.seed.outputIndex}</p>}
+    </>
+  );
+}

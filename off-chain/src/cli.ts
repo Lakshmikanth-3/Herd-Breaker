@@ -130,7 +130,7 @@ async function settingsInit(applyDelay: number) {
 }
 
 async function poolCreate(ada: string, usdm: string) {
-  const { herd, settings, provider, wallet } = await connect();
+  const { herd, settings, provider, wallet, env } = await connect();
   const address = await wallet.getChangeAddress();
   await topupOnDevnet(provider, address, "100000");
   const ra = BigInt(ada) * UNIT;
@@ -140,9 +140,15 @@ async function poolCreate(ada: string, usdm: string) {
   const { built, deployment } = await herd.createPool(settings.ref, ADA_ASSET, minted.asset, ra, rb);
   const tx = await submit(built, provider, address);
   savePool(deployment);
+  // One file for the frontend: copy it to frontend/public/.
+  const settingsDep = loadDeployment()!;
+  const depFile = `deployment.${env.network}.json`;
+  writeFileSync(depFile, JSON.stringify({ settings: settingsDep, pool: deployment }, null, 2));
   const s = herd.scripts(deployment);
   console.log(`Pool created: ${ada} ADA / ${usdm} USDM. tx ${tx}`);
-  console.log(`  pool ${s.poolAddress}\n  orders ${s.orderAddress}\n  saved to ${POOL_FILE}`);
+  console.log(`  pool ${s.poolAddress}\n  orders ${s.orderAddress}`);
+  console.log(`  pool hash / NFT + LP policy ${s.poolHash}\n  order script ${s.orderHash}`);
+  console.log(`  saved to ${POOL_FILE} and ${depFile} (copy the latter to frontend/public/)`);
 }
 
 async function placeOrder(side: string, amount: string, minOut = "0", deadlineMin = "60") {

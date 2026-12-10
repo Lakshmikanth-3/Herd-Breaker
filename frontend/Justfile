@@ -1,0 +1,17 @@
+# Frontend (Vite + React). The Herd Lab runs offline on the off-chain math;
+# the Pool / Trade screens use a CIP-30 wallet and Blockfrost or Koios.
+
+_install:
+    @if [ ! -d ../off-chain/dist ]; then just -f ../off-chain/Justfile build; fi
+    @if [ ! -d node_modules ] || [ package.json -nt node_modules ]; then npm install --no-fund --no-audit --loglevel=error; fi
+
+build: _install
+    @npm run --silent build
+
+test: build
+
+dev: _install
+    npm run dev -- --host
+
+clean:
+    @rm -rf node_modules dist
