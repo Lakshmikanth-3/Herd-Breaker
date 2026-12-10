@@ -1,40 +1,48 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 
 import { HerdLab } from "./HerdLab";
+import { Landing, Mark } from "./Landing";
+import { Learn } from "./Learn";
 
-// Pool / Trade pulls in Mesh (wallet + WASM); load it only when opened.
+// Pool & Trade pulls in Mesh (wallet + WASM); load it only when opened.
 const PoolTrade = lazy(() => import("./PoolTrade"));
 
-type Tab = "lab" | "pool";
+type Route = "home" | "learn" | "lab" | "pool";
+
+function routeFromHash(): Route {
+  const h = window.location.hash.replace(/^#\/?/, "");
+  return h === "learn" || h === "lab" || h === "pool" ? h : "home";
+}
 
 export function App() {
-  const fromHash = (): Tab => (window.location.hash === "#pool" ? "pool" : "lab");
-  const [tab, setTabState] = useState<Tab>(fromHash);
+  const [route, setRoute] = useState<Route>(routeFromHash);
   useEffect(() => {
-    const on = () => setTabState(fromHash());
+    const on = () => { setRoute(routeFromHash()); window.scrollTo(0, 0); };
     window.addEventListener("hashchange", on);
     return () => window.removeEventListener("hashchange", on);
   }, []);
-  const setTab = (t: Tab) => { window.location.hash = t === "pool" ? "pool" : ""; setTabState(t); };
+
+  if (route === "home") return <Landing />;
+
   return (
-    <>
-      <header>
-        <h1>Herd Breaker</h1>
-        <span className="tag">A pool that stays calm when the bots panic</span>
-        <nav>
-          <button aria-current={tab === "lab" ? "page" : undefined} onClick={() => setTab("lab")}>Herd Lab</button>
-          <button aria-current={tab === "pool" ? "page" : undefined} onClick={() => setTab("pool")}>Pool & Trade</button>
+    <div className="app">
+      <header className="topbar solid">
+        <a className="brand" href="#/"><Mark /> Herd Breaker</a>
+        <nav className="topnav">
+          <a href="#/learn" aria-current={route === "learn" ? "page" : undefined}>How it works</a>
+          <a href="#/lab" aria-current={route === "lab" ? "page" : undefined}>Herd Lab</a>
+          <a href="#/pool" aria-current={route === "pool" ? "page" : undefined}>Pool & Trade</a>
         </nav>
       </header>
-      <main>
-        {tab === "lab" ? (
-          <HerdLab />
-        ) : (
+      {route === "learn" && <Learn />}
+      {route === "lab" && <main className="page"><HerdLab /></main>}
+      {route === "pool" && (
+        <main className="page">
           <Suspense fallback={<div className="card"><p className="sub">Loading wallet tools…</p></div>}>
             <PoolTrade />
           </Suspense>
-        )}
-      </main>
-    </>
+        </main>
+      )}
+    </div>
   );
 }
