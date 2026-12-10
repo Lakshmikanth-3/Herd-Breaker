@@ -1,7 +1,7 @@
 {
   "name": "herd-breaker-off-chain",
   "version": "0.0.0",
-  "description": "Off-chain GiftCard + contracts-library Settings bindings for herd-breaker — importable as a library",
+  "description": "Herd Breaker off-chain: solver, simulator, transaction builders and CLI",
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
@@ -14,6 +14,10 @@
     "./node": {
       "types": "./dist/node.d.ts",
       "import": "./dist/node.js"
+    },
+    "./math": {
+      "types": "./dist/math.d.ts",
+      "import": "./dist/math.js"
     }
   },
   "files": [

@@ -27,6 +27,39 @@ pub fn geq(v: Assets, expected: Assets) -> Bool {
   list.all(flatten(expected), fn((p, n, q)) { quantity_of(v, p, n) >= q })
 }
 
+/// The pool output's value must be exactly the input's, with only the A and B
+/// quantities changed: no junk tokens (which could grow the UTxO until no
+/// transaction fits), no ADA taken when ADA isn't a reserve.
+pub fn only_reserves_changed(
+  in_v: Assets,
+  out_v: Assets,
+  a: Asset,
+  b: Asset,
+) -> Bool {
+  out_v == (
+    in_v
+      |> assets.add(a.policy, a.name, qty(out_v, a) - qty(in_v, a))
+      |> assets.add(b.policy, b.name, qty(out_v, b) - qty(in_v, b))
+  )
+}
+
+/// The value a new pool must hold exactly: reserves, the NFT, and ADA for
+/// min-UTxO when neither reserve is ADA.
+fn exact_new_pool(out_v: Assets, a: Asset, b: Asset, policy_id: PolicyId) -> Bool {
+  let base =
+    if a.policy == assets.ada_policy_id || b.policy == assets.ada_policy_id {
+      assets.zero
+    } else {
+      assets.from_lovelace(assets.lovelace_of(out_v))
+    }
+  out_v == (
+    base
+      |> assets.add(a.policy, a.name, qty(out_v, a))
+      |> assets.add(b.policy, b.name, qty(out_v, b))
+      |> assets.add(policy_id, pool_nft_name, 1)
+  )
+}
+
 fn bounds(tx: Transaction) -> (Int, Int) {
   expect Finite(lo) = tx.validity_range.lower_bound.bound_type
   expect Finite(hi) = tx.validity_range.upper_bound.bound_type
@@ -111,7 +144,7 @@ validator herd_pool(
         let ra = qty(out.value, d.asset_a)
         let rb = qty(out.value, d.asset_b)
         and {
-          quantity_of(out.value, policy_id, pool_nft_name) == 1,
+          exact_new_pool(out.value, d.asset_a, d.asset_b, policy_id),
           d.asset_a != d.asset_b,
           ra > 0,
           rb > 0,
@@ -155,6 +188,8 @@ validator herd_pool(
     expect quantity_of(out.value, own_hash, pool_nft_name) == 1
     expect InlineDatum(raw) = out.datum
     expect nd: PoolDatum = raw
+    expect
+      only_reserves_changed(own_in.output.value, out.value, d.asset_a, d.asset_b)
     let ra = qty(own_in.output.value, d.asset_a)
     let rb = qty(own_in.output.value, d.asset_b)
     let ra2 = qty(out.value, d.asset_a)

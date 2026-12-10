@@ -430,6 +430,30 @@ test fail_clearer_takes_reserves() fail {
   run_clear(d, orders, num, Transaction { ..tx, outputs: [bad, ..rest] })
 }
 
+test fail_junk_token_in_pool_output() fail {
+  let orders = herd(3)
+  let num = solve(orders)
+  let d = pool_datum()
+  let tx = clear_tx(d, orders, num, lo0, default_params())
+  expect [pool_out, ..rest] = tx.outputs
+  let stuffed = Output { ..pool_out, value: add(pool_out.value, usdm_policy, "JUNK", 1) }
+  run_clear(d, orders, num, Transaction { ..tx, outputs: [stuffed, ..rest] })
+}
+
+test fail_deposit_with_junk_token() fail {
+  let tx = lp_tx(ra0 + 10_000_000_000, rb0 + 4_000_000_000, 10_000_000_000)
+  expect [out] = tx.outputs
+  let stuffed = Output { ..out, value: add(out.value, usdm_policy, "JUNK", 1) }
+  run_pool(pool_datum(), Deposit, Transaction { ..tx, outputs: [stuffed] })
+}
+
+test fail_create_with_junk_token() fail {
+  let tx = create_tx(ra0, pool_datum())
+  expect [out] = tx.outputs
+  let stuffed = Output { ..out, value: add(out.value, usdm_policy, "JUNK", 1) }
+  run_mint(Create, Transaction { ..tx, outputs: [stuffed] })
+}
+
 test fail_unparseable_order_input() fail {
   // An input at the order script the pool can't account for fails the batch
   let orders = herd(1)

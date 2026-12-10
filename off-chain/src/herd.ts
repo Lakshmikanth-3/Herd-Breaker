@@ -194,6 +194,19 @@ function valueWith(u: UTxO, delta: Record<string, bigint>): Record<string, bigin
   return v;
 }
 
+/** See `listOrders`. Exported for tests. */
+export function isSafeOrder(u: UTxO, o: OrderState, dep: Pick<PoolDeployment, "assetA" | "assetB">, clearerFee: bigint): boolean {
+  if (u.output.scriptRef) return false;
+  if (o.amountIn <= 0n) return false;
+  if (deserializeAddress(o.ownerAddr).scriptHash) return false;
+  const inUnit = unitOf(o.side === "SellA" ? dep.assetA : dep.assetB);
+  const allowed = new Set(["lovelace", unitOf(dep.assetA), unitOf(dep.assetB)]);
+  if (u.output.amount.some((a) => !allowed.has(a.unit))) return false;
+  const need: Record<string, bigint> = { lovelace: ORDER_MIN_ADA + clearerFee };
+  need[inUnit] = (need[inUnit] ?? 0n) + o.amountIn;
+  return Object.entries(need).every(([unit, n]) => qty(u, unit) >= n);
+}
+
 // ------------------------------------------------------------------ deployment
 
 /** What identifies a pool: its seed UTxO (one-shot) and the Settings it reads. */
@@ -279,17 +292,28 @@ export class HerdBreaker {
     return { utxo, state, ra: qty(utxo, unitOf(state.assetA)), rb: qty(utxo, unitOf(state.assetB)) };
   }
 
-  async listOrders(dep: PoolDeployment): Promise<(OrderState & { utxo: UTxO })[]> {
+  /**
+   * Orders at the pool's order address that a clearer can safely include.
+   * Anyone can send anything to that address, so skip UTxOs that would break
+   * a batch: a datum claiming more than the UTxO holds, extra tokens (bloat),
+   * a reference script, or a script owner address.
+   */
+  async listOrders(
+    dep: PoolDeployment,
+    clearerFee = DEFAULT_PARAMS.clearerFeeLovelace,
+  ): Promise<(OrderState & { utxo: UTxO })[]> {
     const s = this.scripts(dep);
     const utxos = await this.provider.fetchAddressUTxOs(s.orderAddress);
     const out: (OrderState & { utxo: UTxO })[] = [];
     for (const u of utxos) {
       if (!u.output.plutusData) continue;
+      let o: OrderState;
       try {
-        out.push({ ...decodeOrderDatum(u.output.plutusData, this.toBech32), utxo: u });
+        o = decodeOrderDatum(u.output.plutusData, this.toBech32);
       } catch {
-        // not an order (junk sent to the address); a Clear must not include it
+        continue; // not an order
       }
+      if (isSafeOrder(u, o, dep, clearerFee)) out.push({ ...o, utxo: u });
     }
     return out;
   }
@@ -361,22 +385,31 @@ export class HerdBreaker {
     o: { side: Side; amountIn: bigint; minOut: bigint; deadline: number; submittedAt?: number },
     clearerFee = DEFAULT_PARAMS.clearerFeeLovelace,
   ): Promise<BuiltTx> {
+    return this.placeOrders(dep, [o], clearerFee);
+  }
+
+  /** Several orders from this wallet in one transaction (one output each). */
+  async placeOrders(
+    dep: PoolDeployment,
+    list: { side: Side; amountIn: bigint; minOut: bigint; deadline: number; submittedAt?: number }[],
+    clearerFee = DEFAULT_PARAMS.clearerFeeLovelace,
+  ): Promise<BuiltTx> {
     const s = this.scripts(dep);
     const { changeAddress } = await this.builder.readPayer(this.wallet);
     const owner = deserializeAddress(changeAddress).pubKeyHash;
-    const order: OrderState = {
-      ...o,
-      submittedAt: o.submittedAt ?? Date.now(),
-      owner,
-      ownerAddr: changeAddress,
-    };
-    const inAsset = o.side === "SellA" ? dep.assetA : dep.assetB;
-    const value: Record<string, bigint> = { lovelace: ORDER_MIN_ADA + clearerFee };
-    value[unitOf(inAsset)] = (value[unitOf(inAsset)] ?? 0n) + o.amountIn;
-    return this.builder.build(
-      [output({ address: s.orderAddress, value, datum: { type: "inline", data: orderDatumData(order) } })],
-      { payer: this.wallet },
-    );
+    const parts = list.map((o, i) => {
+      const order: OrderState = {
+        ...o,
+        submittedAt: o.submittedAt ?? Date.now() + i,
+        owner,
+        ownerAddr: changeAddress,
+      };
+      const inAsset = o.side === "SellA" ? dep.assetA : dep.assetB;
+      const value: Record<string, bigint> = { lovelace: ORDER_MIN_ADA + clearerFee };
+      value[unitOf(inAsset)] = (value[unitOf(inAsset)] ?? 0n) + o.amountIn;
+      return output({ address: s.orderAddress, value, datum: { type: "inline", data: orderDatumData(order) } });
+    });
+    return this.builder.build(parts, { payer: this.wallet });
   }
 
   async cancelOrder(dep: PoolDeployment, order: OrderState & { utxo: UTxO }): Promise<BuiltTx> {
@@ -434,11 +467,13 @@ export class HerdBreaker {
     params: Params,
     now: number,
     orders?: (OrderState & { utxo: UTxO })[],
+    /** Testing: clear at exactly `now`, ignoring the window and cooldown. */
+    ignoreSchedule = false,
   ): Promise<{ built: BuiltTx; batch: Batch; lo: number } | null> {
     const s = this.scripts(dep);
     const pool = await this.readPool(dep);
-    const all = orders ?? (await this.listOrders(dep));
-    const lo = this.alignUp(Math.max(now, this.nextClearAt(pool.state, params)));
+    const all = orders ?? (await this.listOrders(dep, params.clearerFeeLovelace));
+    const lo = this.alignUp(ignoreSchedule ? now : Math.max(now, this.nextClearAt(pool.state, params)));
     const hi = lo + CLEAR_TTL_MS;
     const live = all.filter((o) => o.deadline >= hi + 1000);
     const batch = selectBatch(
@@ -570,7 +605,7 @@ export class HerdBreaker {
 
 import { resolveNativeScriptHash, serializeAddressObj, pubKeyAddress, scriptAddress } from "@meshsdk/core";
 
-function addressFromCreds(hash: string, stake: string | undefined, isScript: boolean, networkId: number): string {
+export function addressFromCreds(hash: string, stake: string | undefined, isScript: boolean, networkId: number): string {
   const obj = isScript ? scriptAddress(hash, stake ?? "") : pubKeyAddress(hash, stake ?? "");
   return serializeAddressObj(obj, networkId);
 }
