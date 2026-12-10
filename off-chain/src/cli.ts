@@ -1,245 +1,289 @@
-import { getBundledValidators, hasBundledBlueprint } from "./contract.js";
+import { writeFileSync } from "node:fs";
+
+import { MeshWallet, output } from "@meshsdk/core";
+
+import { ADA as ADA_ASSET, hasBundledBlueprint, HerdBreaker, findSettingsUtxo } from "./herd.js";
+import { compare, DEFAULT_PARAMS, type OrderLike, PRICE_DEN } from "./math.js";
 import {
-  createGiftCardContractFromEnv,
+  createHerdFromEnv,
   createWalletFromEnv,
   DEPLOYMENT_FILE,
-  type GiftCardEnv,
+  type HerdEnv,
   loadDeployment,
   loadEnv,
+  loadPool,
+  POOL_FILE,
   resolveNetwork,
   saveDeployment,
+  savePool,
   topupOnDevnet,
   waitForTx,
   waitUntil,
 } from "./node.js";
-import { launchSettings } from "./settings.js";
+import { chainTime, launchSettings } from "./settings.js";
 
-// Runnable entry point for `just dev` / `npm start` and the Settings and gift
-// card commands. It submits real transactions when the blueprint is bundled and
-// the required environment variables are present, and degrades to guidance
-// otherwise. The blueprint is bundled from ../blueprint/plutus.json before this
-// runs (the npm "pre" hooks call scripts/bundle-blueprint.mjs).
+// Herd Breaker CLI (`npx tsx src/cli.ts <command>`, or the off-chain Justfile).
 //
-//   npm start                                 # status: blueprint + env + settings
-//   npx tsx src/cli.ts settings-init [delayMs] # launch the Settings instance
-//   npx tsx src/cli.ts pause | unpause         # propose + apply the pause flag
-//   npx tsx src/cli.ts create <name> <lovelace>
-//   npx tsx src/cli.ts redeem <createTxHash>
+//   status                               blueprint, env, settings, pool
+//   compare [n] [adaEach] [halfLifeS]    offline: sequential vs Herd Breaker → compare.json
+//   settings-init [delayMs]              launch Settings with the default HerdParams
+//   pool-create <adaReserve> <usdmReserve>   mints test USDM, creates the pool
+//   order sell|buy <amount> [minOut] [deadlineMin]   (amount in ADA or USDM units)
+//   orders                               list waiting orders
+//   cancel <txHash#ix> | expire <txHash#ix>
+//   clear                                clear one batch now (waits for the window)
+//   clearer [rounds]                     keep clearing until no orders are left
+//   herd <n> <adaEach>                   n agent wallets each sell adaEach ADA at once
+//   deposit <ada> | withdraw <lp>
 
-async function printStatus(): Promise<void> {
+const UNIT = 1_000_000n; // ADA and test-USDM both have 6 decimals
+const fmt = (x: bigint) => (Number(x) / 1e6).toLocaleString("en-US", { maximumFractionDigits: 6 });
+
+function requireEnv(): HerdEnv {
   if (!hasBundledBlueprint()) {
-    console.log("No blueprint bundled.");
-    console.log(
-      "Build the on-chain component first:  just -f ../on-chain/Justfile build",
-    );
-    return;
-  }
-
-  const { giftCard, redeem } = getBundledValidators();
-  console.log("Bundled on-chain blueprint:");
-  console.log(`  gift_card (mint):  ${giftCard.length} hex chars`);
-  console.log(`  redeem    (spend): ${redeem.length} hex chars`);
-  console.log("");
-
-  const env = loadEnv();
-  if (!env.ok) {
-    console.log("To submit transactions, set the following (see .env.example):");
-    for (const key of env.missing) console.log(`  - ${key}`);
-    return;
-  }
-
-  const deployment = loadDeployment();
-  if (deployment === null) {
-    console.log("Environment ready. No Settings instance yet; launch one with:");
-    console.log("  npx tsx src/cli.ts settings-init");
-    return;
-  }
-  const { settings } = await createGiftCardContractFromEnv({ env: env.env, deployment });
-  try {
-    const state = await settings.read();
-    console.log(`Settings: pause_protocol = ${state.paused}`);
-    if (state.pending) {
-      const at = new Date(state.pending.applyAfter).toISOString();
-      console.log(`  pending: pause_protocol = ${state.pending.paused} (apply after ${at})`);
-    }
-  } catch (err) {
-    console.log(err instanceof Error ? err.message : String(err));
-  }
-}
-
-function requireEnv(): GiftCardEnv {
-  if (!hasBundledBlueprint()) {
-    throw new Error(
-      "No blueprint bundled. Build on-chain first: " +
-        "just -f ../on-chain/Justfile build",
-    );
+    throw new Error("No blueprint bundled. Build on-chain first: just -f ../on-chain/Justfile build");
   }
   const env = loadEnv();
-  if (!env.ok) {
-    throw new Error(
-      `Missing required configuration: ${env.missing.join(", ")}. ` +
-        "See .env.example.",
-    );
-  }
+  if (!env.ok) throw new Error(`Missing configuration: ${env.missing.join(", ")} (see .env.example)`);
   return env.env;
 }
 
 async function connect() {
   const env = requireEnv();
   const deployment = loadDeployment();
-  if (deployment === null) {
-    throw new Error(
-      `No Settings instance (${DEPLOYMENT_FILE} missing). Launch one first: ` +
-        "npx tsx src/cli.ts settings-init",
-    );
-  }
-  return createGiftCardContractFromEnv({ env, deployment });
+  if (!deployment) throw new Error(`No ${DEPLOYMENT_FILE}: run settings-init first.`);
+  const ctx = await createHerdFromEnv({ env, deployment });
+  return { ...ctx, env };
 }
 
-async function settingsInit(applyDelay: number): Promise<void> {
-  const env = requireEnv();
-  const { wallet, provider } = await createWalletFromEnv(env);
+async function connectPool() {
+  const ctx = await connect();
+  const pool = loadPool();
+  if (!pool) throw new Error(`No ${POOL_FILE}: run pool-create first.`);
+  return { ...ctx, pool };
+}
 
-  // On a local devnet, top the wallet up from the faucet so a fresh wallet has
-  // funds + collateral. Amount is in ADA. No-op (and not needed) on Blockfrost.
-  const address = await wallet.getChangeAddress();
-  if (await topupOnDevnet(provider, address, "10000")) {
-    console.log(`Funded ${address.slice(0, 20)}… from the devnet faucet.`);
-  }
-
-  const { built, deployment } = await launchSettings({
-    provider,
-    wallet,
-    network: await resolveNetwork(env, provider),
-    applyDelay,
-  });
+async function submit(built: { sign(): Promise<unknown>; submit(): Promise<unknown>; txHash: string }, provider: Parameters<typeof waitForTx>[0], address?: string) {
   await built.sign();
   await built.submit();
-  const { txHash } = built;
-  await waitForTx(provider, txHash, address);
-  saveDeployment(deployment);
-
-  console.log("Settings launched with pause_protocol = false.");
-  console.log(`  tx: ${txHash}`);
-  console.log(`  saved to ${DEPLOYMENT_FILE}; gift cards are bound to it.`);
+  await waitForTx(provider, built.txHash, address);
+  return built.txHash;
 }
 
-async function setPaused(paused: boolean): Promise<void> {
-  const { settings, provider, wallet } = await connect();
-  const address = await wallet.getChangeAddress();
+function parseRef(ref: string) {
+  const [txHash, ix] = ref.split("#");
+  if (!txHash || ix === undefined) throw new Error("expected <txHash#index>");
+  return { txHash, outputIndex: Number(ix) };
+}
 
-  // The settings validator rejects a proposal that doesn't change the value.
-  const state = await settings.read();
-  if (state.paused === paused && state.pending === null) {
-    console.log(`Already pause_protocol = ${paused}; nothing to do.`);
+// ------------------------------------------------------------------ commands
+
+async function status() {
+  console.log(hasBundledBlueprint() ? "Blueprint: bundled" : "Blueprint: missing (build on-chain)");
+  const env = loadEnv();
+  if (!env.ok) {
+    console.log(`To submit transactions set: ${env.missing.join(", ")}`);
     return;
   }
-
-  let applyAfter: number;
-  if (state.pending?.paused === paused) {
-    applyAfter = state.pending.applyAfter;
-    console.log(`pause_protocol = ${paused} is already proposed; applying it.`);
-  } else {
-    const proposal = await settings.proposePaused(paused);
-    await proposal.built.sign();
-    await proposal.built.submit();
-    const proposeTx = proposal.built.txHash;
-    console.log(`Proposed pause_protocol = ${paused}.`);
-    console.log(`  tx: ${proposeTx}`);
-    await waitForTx(provider, proposeTx, address);
-    applyAfter = proposal.applyAfter;
-  }
-
-  console.log(`Waiting until ${new Date(applyAfter).toISOString()} to apply it…`);
-  await waitUntil(provider, applyAfter);
-
-  const apply = await settings.apply();
-  await apply.sign();
-  await apply.submit();
-  const applyTx = apply.txHash;
-  await waitForTx(provider, applyTx, address);
-  console.log(`Applied: pause_protocol = ${paused}.`);
-  console.log(`  tx: ${applyTx}`);
+  if (!loadDeployment()) return console.log("No Settings yet: settings-init");
+  const { settings, herd, provider } = await connect();
+  const st = await settings.read();
+  console.log("Settings:", JSON.stringify(st.params, (_, v) => (typeof v === "bigint" ? v.toString() : v)));
+  const pool = loadPool();
+  if (!pool) return console.log("No pool yet: pool-create <ada> <usdm>");
+  const p = await herd.readPool(pool);
+  const now = await chainTime(provider);
+  const next = herd.nextClearAt(p.state, st.params);
+  console.log(`Pool: ${fmt(p.ra)} ADA / ${fmt(p.rb)} USDM  spot ${(Number(p.rb) / Number(p.ra)).toFixed(6)} USDM/ADA`);
+  console.log(`  next batch ${next <= now ? "now" : `in ${Math.ceil((next - now) / 1000)} s`}${p.state.cooldownUntil > now ? " (cooling down)" : ""}`);
+  console.log(`  orders waiting: ${(await herd.listOrders(pool)).length}`);
 }
 
-async function create(tokenName: string, lovelace: string): Promise<void> {
-  const { contract, wallet, provider } = await connect();
+function cmdCompare(n = 10, adaEach = 5_000, halfLifeS = 30) {
+  const pool = { ra: 1_000_000n * UNIT, rb: 400_000n * UNIT };
+  const orders: OrderLike[] = Array.from({ length: n }, (_, i) => ({
+    side: "SellA", amountIn: BigInt(adaEach) * UNIT, minOut: 1n, submittedAt: i, deadline: 1e15,
+  }));
+  const r = compare(pool, orders, DEFAULT_PARAMS, halfLifeS * 1000);
+  console.log(`Pool 1,000,000 ADA / 400,000 USDM (spot ${r.startPrice}). ${n} agents each sell ${adaEach} ADA.`);
+  console.log(`Model: arbitrage closes half the gap to 0.40 every ${halfLifeS} s (0 = no arbitrage).\n`);
+  console.log("                  worst fill   avg fill   deepest pool drop");
+  console.log(`  sequential AMM   ${r.sequential.worst.toFixed(4)}      ${r.sequential.avg.toFixed(4)}     ${r.sequential.maxDropPct.toFixed(2)}%`);
+  console.log(`  Herd Breaker     ${r.herd.worst.toFixed(4)}      ${r.herd.avg.toFixed(4)}     ${r.herd.maxDropPct.toFixed(2)}%  (over ${r.herd.totalMs / 1000} s)\n`);
+  for (const w of r.herd.windows) {
+    console.log(`  t=${String(w.t / 1000).padStart(4)}s  ${String(w.orders).padStart(2)} orders @ ${w.price.toFixed(4)}  move ${w.moveBps.toFixed(0)} bps${w.capped ? "  → cooldown" : ""}`);
+  }
+  writeFileSync("compare.json", JSON.stringify(r, null, 2));
+  console.log("\nWrote compare.json");
+}
 
+async function settingsInit(applyDelay: number) {
+  const env = requireEnv();
+  const { wallet, provider } = await createWalletFromEnv(env);
   const address = await wallet.getChangeAddress();
-  const topped = await topupOnDevnet(provider, address, "10000"); // 10,000 ADA
-  if (topped) console.log(`Funded ${address.slice(0, 20)}… from the devnet faucet.`);
-
-  const built = await contract.createGiftCard(tokenName, { lovelace: BigInt(lovelace) });
-  await built.sign(); // the wallet signs
-  await built.submit();
-  const { txHash } = built;
-  await waitForTx(provider, txHash, address);
-
-  console.log(`Gift card "${tokenName}" created.`);
-  console.log(`  tx: ${txHash}`);
-  console.log("Redeem it with:");
-  console.log(`  npx tsx src/cli.ts redeem ${txHash}`);
+  if (await topupOnDevnet(provider, address, "100000")) console.log("Funded wallet from the devnet faucet.");
+  const network = await resolveNetwork(env, provider);
+  const { built, deployment } = await launchSettings({ provider, wallet, network, applyDelay, params: DEFAULT_PARAMS });
+  const tx = await submit(built, provider, address);
+  saveDeployment(deployment);
+  console.log(`Settings launched (default HerdParams). tx ${tx}`);
 }
 
-async function redeem(createTxHash: string): Promise<void> {
-  const { contract, provider, wallet } = await connect();
+async function poolCreate(ada: string, usdm: string) {
+  const { herd, settings, provider, wallet } = await connect();
+  const address = await wallet.getChangeAddress();
+  await topupOnDevnet(provider, address, "100000");
+  const ra = BigInt(ada) * UNIT;
+  const rb = BigInt(usdm) * UNIT;
+  const minted = await herd.mintTestToken("USDM", rb * 10n);
+  console.log(`Minted test USDM: tx ${await submit(minted.built, provider, address)}`);
+  const { built, deployment } = await herd.createPool(settings.ref, ADA_ASSET, minted.asset, ra, rb);
+  const tx = await submit(built, provider, address);
+  savePool(deployment);
+  const s = herd.scripts(deployment);
+  console.log(`Pool created: ${ada} ADA / ${usdm} USDM. tx ${tx}`);
+  console.log(`  pool ${s.poolAddress}\n  orders ${s.orderAddress}\n  saved to ${POOL_FILE}`);
+}
 
-  const giftCardUtxo = await contract.getGiftCardUtxo(createTxHash);
-  if (giftCardUtxo === undefined) {
-    throw new Error(
-      `No gift-card UTxO (output with an inline datum) found in tx ${createTxHash}.`,
-    );
+async function placeOrder(side: string, amount: string, minOut = "0", deadlineMin = "60") {
+  const { herd, pool, provider, wallet } = await connectPool();
+  const now = await chainTime(provider);
+  const built = await herd.placeOrder(pool, {
+    side: side === "sell" ? "SellA" : "BuyA",
+    amountIn: BigInt(Math.round(Number(amount) * 1e6)),
+    minOut: BigInt(Math.round(Number(minOut) * 1e6)),
+    deadline: now + Number(deadlineMin) * 60_000,
+    submittedAt: now,
+  });
+  console.log(`Order placed: tx ${await submit(built, provider, await wallet.getChangeAddress())}`);
+}
+
+async function listOrders() {
+  const { herd, pool } = await connectPool();
+  const orders = await herd.listOrders(pool);
+  if (orders.length === 0) return console.log("No orders waiting.");
+  for (const o of orders.sort((a, b) => a.submittedAt - b.submittedAt)) {
+    console.log(`${o.utxo.input.txHash}#${o.utxo.input.outputIndex}  ${o.side === "SellA" ? "sell" : "buy "} ${fmt(o.amountIn)}  min ${fmt(o.minOut)}  deadline ${new Date(o.deadline).toISOString()}`);
   }
-
-  const built = await contract.redeemGiftCard(giftCardUtxo);
-  await built.sign();
-  await built.submit();
-  const { txHash } = built;
-  await waitForTx(provider, txHash, await wallet.getChangeAddress());
-
-  console.log("Gift card redeemed; assets released to your wallet.");
-  console.log(`  tx: ${txHash}`);
 }
 
-async function main(): Promise<void> {
-  const [command, ...args] = process.argv.slice(2);
+async function findOrder(ref: string) {
+  const ctx = await connectPool();
+  const { txHash, outputIndex } = parseRef(ref);
+  const o = (await ctx.herd.listOrders(ctx.pool)).find(
+    (x) => x.utxo.input.txHash === txHash && x.utxo.input.outputIndex === outputIndex,
+  );
+  if (!o) throw new Error(`No order ${ref}`);
+  return { ...ctx, o };
+}
 
-  switch (command) {
-    case undefined:
-    case "status":
-      await printStatus();
-      break;
-    case "settings-init": {
-      const delay = Number(args[0] ?? "0");
-      if (!Number.isSafeInteger(delay) || delay < 0) {
-        throw new Error("usage: settings-init [applyDelayMs]");
-      }
-      await settingsInit(delay);
-      break;
-    }
-    case "pause":
-      await setPaused(true);
-      break;
-    case "unpause":
-      await setPaused(false);
-      break;
-    case "create":
-      if (args.length < 2) {
-        throw new Error("usage: create <tokenName> <lovelace>");
-      }
-      await create(args[0]!, args[1]!);
-      break;
-    case "redeem":
-      if (args.length < 1) {
-        throw new Error("usage: redeem <createTxHash>");
-      }
-      await redeem(args[0]!);
-      break;
+async function cancel(ref: string) {
+  const { herd, pool, provider, o, wallet } = await findOrder(ref);
+  console.log(`Cancelled: tx ${await submit(await herd.cancelOrder(pool, o), provider, await wallet.getChangeAddress())}`);
+}
+
+async function expire(ref: string) {
+  const { herd, pool, provider, o } = await findOrder(ref);
+  await waitUntil(provider, o.deadline + 2000);
+  console.log(`Expired (refunded to owner): tx ${await submit(await herd.expireOrder(pool, o, await chainTime(provider)), provider)}`);
+}
+
+async function clearOnce(ctx?: Awaited<ReturnType<typeof connectPool>>): Promise<boolean> {
+  const { herd, pool, settings, provider, wallet } = ctx ?? (await connectPool());
+  const params = (await settings.read()).params;
+  const settingsUtxo = await findSettingsUtxo(provider, settings.ref);
+  if (!settingsUtxo) throw new Error("Settings UTxO not found");
+  const p = await herd.readPool(pool);
+  const at = herd.nextClearAt(p.state, params);
+  if (at > (await chainTime(provider))) {
+    console.log(`Waiting ${Math.ceil((at - Date.now()) / 1000)} s for the ${p.state.cooldownUntil >= at ? "cooldown" : "window"}…`);
+    await waitUntil(provider, at);
+  }
+  const res = await herd.buildClear(pool, settingsUtxo, params, await chainTime(provider));
+  if (!res) {
+    console.log("Nothing to clear.");
+    return false;
+  }
+  const tx = await submit(res.built, provider, await wallet.getChangeAddress());
+  const price = Number(res.batch.num) / Number(PRICE_DEN);
+  console.log(`Cleared ${res.batch.included.length} orders at ${price.toFixed(6)} USDM/ADA, pool moved ${res.batch.moveBps.toFixed(0)} bps${res.batch.capped ? " → cooldown" : ""}. tx ${tx}`);
+  return true;
+}
+
+async function clearer(rounds = 50) {
+  const ctx = await connectPool();
+  for (let i = 0; i < rounds; i++) {
+    if (!(await clearOnce(ctx))) break;
+  }
+}
+
+/** n agent wallets (accounts 1..n of the same mnemonic) each sell `adaEach` at once. */
+async function herdRun(n: number, adaEach: number) {
+  const { herd, pool, provider, wallet, env } = await connectPool();
+  const network = await resolveNetwork(env, provider);
+  const agents = await Promise.all(
+    Array.from({ length: n }, async (_, i) => {
+      const w = new MeshWallet({
+        networkId: env.networkId, fetcher: provider, submitter: provider,
+        key: { type: "mnemonic", words: env.mnemonic }, accountIndex: i + 1,
+      });
+      await w.init();
+      return w;
+    }),
+  );
+  const addrs = await Promise.all(agents.map((a) => a.getChangeAddress()));
+  // Fund every agent in one multi-output tx from the main wallet.
+  const fund = BigInt(adaEach + 20) * UNIT;
+  const builder = new HerdBreaker({ provider, network, wallet, networkId: env.networkId }).builder;
+  const funding = await builder.build(addrs.map((a) => output({ address: a, value: { lovelace: fund } })), { payer: wallet });
+  console.log(`Funded ${n} agents: tx ${await submit(funding, provider)}`);
+  await waitForTx(provider, funding.txHash, addrs[n - 1]);
+  const now = await chainTime(provider);
+  const hashes = await Promise.all(
+    agents.map(async (a, i) => {
+      const h = new HerdBreaker({ provider, network, wallet: a, networkId: env.networkId });
+      const amt = BigInt(Math.round(adaEach * (0.8 + 0.4 * ((i * 7919) % 100) / 100))) * UNIT; // ±20%
+      const built = await h.placeOrder(pool, {
+        side: "SellA", amountIn: amt, minOut: 1n, deadline: now + 3_600_000, submittedAt: now + i,
+      });
+      await built.sign();
+      await built.submit();
+      return built.txHash;
+    }),
+  );
+  for (const h of hashes) await waitForTx(provider, h);
+  console.log(`${n} agents placed sell orders in the same window. Run: clearer`);
+  void herd;
+}
+
+async function deposit(ada: string) {
+  const { herd, pool, provider, wallet } = await connectPool();
+  console.log(`Deposited: tx ${await submit(await herd.deposit(pool, BigInt(ada) * UNIT), provider, await wallet.getChangeAddress())}`);
+}
+
+async function withdraw(lp: string) {
+  const { herd, pool, provider, wallet } = await connectPool();
+  console.log(`Withdrew: tx ${await submit(await herd.withdraw(pool, BigInt(lp) * UNIT), provider, await wallet.getChangeAddress())}`);
+}
+
+async function main() {
+  const [cmd, ...a] = process.argv.slice(2);
+  switch (cmd) {
+    case undefined: case "status": return status();
+    case "compare": return cmdCompare(Number(a[0] ?? 10), Number(a[1] ?? 5000), Number(a[2] ?? 30));
+    case "settings-init": return settingsInit(Number(a[0] ?? 0));
+    case "pool-create": return poolCreate(a[0] ?? "1000000", a[1] ?? "400000");
+    case "order": return placeOrder(a[0]!, a[1]!, a[2], a[3]);
+    case "orders": return listOrders();
+    case "cancel": return cancel(a[0]!);
+    case "expire": return expire(a[0]!);
+    case "clear": return void (await clearOnce());
+    case "clearer": return clearer(Number(a[0] ?? 50));
+    case "herd": return herdRun(Number(a[0] ?? 10), Number(a[1] ?? 5000));
+    case "deposit": return deposit(a[0]!);
+    case "withdraw": return withdraw(a[0]!);
     default:
-      throw new Error(
-        `Unknown command "${command}". ` +
-          "Use: status | settings-init | pause | unpause | create | redeem",
-      );
+      throw new Error(`Unknown command ${cmd}. See the header of src/cli.ts.`);
   }
 }
 

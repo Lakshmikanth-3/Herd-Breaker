@@ -1,5 +1,5 @@
-# Off-chain component (MeshJS + contracts-library, beta) — GiftCard gated by
-# the Settings protocol's pause flag
+# Off-chain component (MeshJS + contracts-library, beta) — Herd Breaker pool,
+# orders, clearer and herd simulator; parameters read from a Settings UTxO
 # Part of herd-breaker
 #
 # @meshsdk/core is pinned exactly in package.json, within the Mesh 2 peer
@@ -26,35 +26,54 @@ build: _install
 test: _install
     @npm run --silent test
 
-# Status: the loaded blueprint, env readiness and the current Settings value.
+# Status: blueprint, env, Settings parameters and the pool.
 dev: _install
-    npm run start
+    npx tsx src/cli.ts status
 
-# Launch the Settings instance (pause_protocol = false), owned by your wallet's
-# key, and save it to settings.json. Gift cards are bound to it. <delay> is the
-# minimum ms between proposing a change and applying it.
+# Offline: the same herd through a sequential AMM and through Herd Breaker.
+# Writes compare.json (input for the frontend's Herd Lab).
+compare n="10" ada="5000" halflife="30": _install
+    npx tsx src/cli.ts compare {{n}} {{ada}} {{halflife}}
+
+# Launch the Settings instance with the default HerdParams (saved to settings.json).
 settings-init delay="0": _install
     npx tsx src/cli.ts settings-init {{delay}}
 
-# Pause the protocol: propose pause_protocol = true, then apply it.
-pause: _install
-    npx tsx src/cli.ts pause
+# Mint test USDM and create the pool (saved to pool.json). Amounts in whole units.
+pool-create ada="1000000" usdm="400000": _install
+    npx tsx src/cli.ts pool-create {{ada}} {{usdm}}
 
-# Unpause the protocol: propose pause_protocol = false, then apply it.
-unpause: _install
-    npx tsx src/cli.ts unpause
+# Place an order: side = sell | buy, amount in ADA (sell) or USDM (buy).
+order side amount min_out="0" deadline_min="60": _install
+    npx tsx src/cli.ts order {{side}} {{amount}} {{min_out}} {{deadline_min}}
 
-# Create a gift card: mint a token and lock <lovelace> at the script address.
-# Submits to the local devnet if one is running (INDEXER_URL in ../.env), else
-# to Demeter (needs DEMETER_API_KEY). Needs MNEMONIC either way — see
-# .env.example.
-create token lovelace: _install
-    npx tsx src/cli.ts create {{token}} {{lovelace}}
+orders: _install
+    npx tsx src/cli.ts orders
 
-# Redeem the gift card produced by the create transaction <txhash>. Fails while
-# the protocol is paused.
-redeem txhash: _install
-    npx tsx src/cli.ts redeem {{txhash}}
+cancel ref: _install
+    npx tsx src/cli.ts cancel {{ref}}
+
+expire ref: _install
+    npx tsx src/cli.ts expire {{ref}}
+
+# Clear one batch (waits for the window / cooldown first).
+clear: _install
+    npx tsx src/cli.ts clear
+
+# Permissionless clearer: keep clearing until no order is left.
+clearer rounds="50": _install
+    npx tsx src/cli.ts clearer {{rounds}}
+
+# Herd simulator: n agent wallets each sell ~ada ADA in the same window.
+herd n="10" ada="5000": _install
+    npx tsx src/cli.ts herd {{n}} {{ada}}
+
+deposit ada: _install
+    npx tsx src/cli.ts deposit {{ada}}
+
+withdraw lp: _install
+    npx tsx src/cli.ts withdraw {{lp}}
+
 
 clean:
     @rm -rf node_modules dist

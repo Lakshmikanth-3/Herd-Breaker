@@ -2,9 +2,11 @@ import { mConStr0, serializeData } from "@meshsdk/core";
 import { settingsDatumToData } from "@contracts-library/meshjs";
 import { describe, expect, it } from "vitest";
 
+import { DEFAULT_PARAMS } from "./math.js";
+
 import {
   decodeSettings,
-  protocolSettingsData,
+  herdSettingsData,
   type SettingsDeployment,
   settingsRefFor,
 } from "./settings.js";
@@ -19,7 +21,7 @@ const DEPLOYMENT: SettingsDeployment = {
   applyDelay: 0,
 };
 
-describe("ProtocolSettings off-chain", () => {
+describe("Herd Settings off-chain", () => {
   it("derives the settings NFT and address from a deployment", () => {
     const ref = settingsRefFor(DEPLOYMENT, 0);
     expect(ref.policyId).toMatch(/^[0-9a-f]{56}$/);
@@ -34,38 +36,39 @@ describe("ProtocolSettings off-chain", () => {
     );
   });
 
-  it.each([true, false])("round-trips pause_protocol = %s through the datum", (paused) => {
+  it("round-trips HerdParams and a pending proposal through the datum", () => {
+    const next = { ...DEFAULT_PARAMS, pauseOrders: true, maxBatchMoveBps: 500n };
     const cbor = serializeData(
       settingsDatumToData({
-        current: protocolSettingsData(paused),
-        next: protocolSettingsData(!paused),
+        current: herdSettingsData(DEFAULT_PARAMS),
+        next: herdSettingsData(next),
         nextApply: 1_700_000_000_000,
       }),
       "Mesh",
     );
     expect(decodeSettings(cbor).state).toEqual({
-      paused,
-      pending: { paused: !paused, applyAfter: 1_700_000_000_000 },
+      params: DEFAULT_PARAMS,
+      pending: { params: next, applyAfter: 1_700_000_000_000 },
     });
   });
 
   it("decodes a datum with no pending proposal", () => {
     const cbor = serializeData(
       settingsDatumToData({
-        current: protocolSettingsData(false),
+        current: herdSettingsData(DEFAULT_PARAMS),
         next: null,
         nextApply: null,
       }),
       "Mesh",
     );
-    expect(decodeSettings(cbor).state).toEqual({ paused: false, pending: null });
+    expect(decodeSettings(cbor).state).toEqual({ params: DEFAULT_PARAMS, pending: null });
   });
 
-  it("rejects a value that is not a ProtocolSettings record", () => {
+  it("rejects a value that is not a HerdSettings record", () => {
     const cbor = serializeData(
       settingsDatumToData({ current: mConStr0([5]), next: null, nextApply: null }),
       "Mesh",
     );
-    expect(() => decodeSettings(cbor)).toThrow(/not a ProtocolSettings record/);
+    expect(() => decodeSettings(cbor)).toThrow(/not a HerdSettings record/);
   });
 });

@@ -1,11 +1,9 @@
-// Library entry point. Re-exports the framework-agnostic core so the package
-// can be imported from a backend or a frontend:
+// Library entry point: framework-agnostic core, safe for a browser bundle.
 //
-//   import { GiftCardContract, ProtocolSettings } from "herd-breaker-off-chain";
+//   import { HerdBreaker, HerdSettingsInstance, compare } from "herd-breaker-off-chain";
 //
-// Node-only helpers (reading the blueprint from disk, building a wallet from
-// environment variables, persisting the Settings deployment) live behind the
-// "herd-breaker-off-chain/node" subpath so they never reach a browser
-// bundle.
-export * from "./contract.js";
+// Node-only helpers (env, wallet from mnemonic, deployment files) live behind
+// the "herd-breaker-off-chain/node" subpath.
+export * from "./herd.js";
+export * from "./math.js";
 export * from "./settings.js";
