@@ -1,0 +1,41 @@
+# Keeper: clears waiting Herd Breaker orders on preprod every few minutes, so
+# orders placed from the live app settle without anyone running the CLI.
+# Clearing is permissionless; the validator checks every batch, so this job
+# holds no special power. It needs one repository secret, CLEARER_MNEMONIC: a
+# test-only preprod wallet with a little ADA for fees.
+name: preprod clearer
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: preprod-clearer
+  cancel-in-progress: false
+
+jobs:
+  clear:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CARDANO_NETWORK: preprod
+      CHAIN_PROVIDER: koios
+      MNEMONIC: ${{ secrets.CLEARER_MNEMONIC }}
+    defaults:
+      run:
+        working-directory: off-chain
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: off-chain/package-lock.json
+      - run: npm ci
+      - name: Write the deployed Settings and pool
+        run: |
+          node -e "const d=require('../frontend/public/deployment.preprod.json');const fs=require('fs');fs.writeFileSync('settings.json',JSON.stringify(d.settings));fs.writeFileSync('pool.json',JSON.stringify(d.pool))"
+      - name: Clear waiting orders
+        if: ${{ env.MNEMONIC != '' }}
+        run: npm start --silent -- clearer 6

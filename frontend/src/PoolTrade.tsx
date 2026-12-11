@@ -30,6 +30,10 @@ function makeProvider() {
   return new BlockfrostProvider(env.VITE_BLOCKFROST_PROJECT_ID);
 }
 
+const scan = (h: string) => `https://${network === "mainnet" ? "" : network + "."}cardanoscan.io/transaction/${h}`;
+const koiosBase = env.VITE_KOIOS_PROXY ?? `https://${network === "mainnet" ? "api" : network}.koios.rest/api/v1`;
+const HERD_N = 10;
+
 const fmt = (x: bigint) => (Number(x) / 1e6).toLocaleString("en-US", { maximumFractionDigits: 4 });
 
 export default function PoolTrade() {
@@ -43,7 +47,9 @@ export default function PoolTrade() {
   const [now, setNow] = useState(Date.now());
   const [form, setForm] = useState({ side: "SellA", amount: "100", minOut: "0", minutes: "30" });
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ text: string; tx?: string } | null>(null);
+  const [herdAda, setHerdAda] = useState("10");
+  const [batches, setBatches] = useState<{ tx: string; time: number }[]>([]);
   const provider = makeProvider();
 
   useEffect(() => {
@@ -77,6 +83,16 @@ export default function PoolTrade() {
         cooling: p.state.cooldownUntil > Date.now(),
       });
       setOrders(await c.herd.listOrders(dep.pool, st.params.clearerFeeLovelace));
+      // recent transactions at the pool address: pool creation and every batch clear
+      const poolAddress = c.herd.scripts(dep.pool).poolAddress;
+      const r = await fetch(`${koiosBase}/address_txs`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ _addresses: [poolAddress] }),
+      });
+      if (r.ok) {
+        const rows = (await r.json()) as { tx_hash: string; block_time: number }[];
+        setBatches(rows.sort((a, b) => b.block_time - a.block_time).slice(0, 6).map((x) => ({ tx: x.tx_hash, time: x.block_time * 1000 })));
+      }
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     }
@@ -102,10 +118,10 @@ export default function PoolTrade() {
       const built = await f();
       await built.sign();
       await built.submit();
-      setMsg(`${label}: ${built.txHash}`);
+      setMsg({ text: `${label}. It joins the next batch; the keeper clears batches every few minutes.`, tx: built.txHash });
       setTimeout(refresh, 20_000);
     } catch (e) {
-      setMsg(`${label} failed: ${e instanceof Error ? e.message : String(e)}`);
+      setMsg({ text: `${label} failed: ${e instanceof Error ? e.message : String(e)}` });
     } finally {
       setBusy(false);
     }
@@ -178,7 +194,28 @@ export default function PoolTrade() {
             </div>
           </>
         )}
-        {msg && <p className="note" style={{ marginTop: 10 }}>{msg}</p>}
+        {wallet && c && dep && (
+          <div className="herd-box">
+            <h3>Simulate a herd</h3>
+            <p className="sub">Act as {HERD_N} AI agents: place {HERD_N} sell orders in one transaction, all in the same window. Watch them clear together at one price, with the breaker and cooldown enforced by the contract.</p>
+            <div className="controls">
+              <label className="field">ADA per agent
+                <input value={herdAda} onChange={(e) => setHerdAda(e.target.value)} inputMode="decimal" />
+              </label>
+              <button className="btn" disabled={busy} onClick={() => run(`${HERD_N} agent orders placed`, () => {
+                const now0 = Date.now();
+                return c.herd.placeOrders(dep.pool, Array.from({ length: HERD_N }, (_, i) => ({
+                  side: "SellA" as const,
+                  amountIn: BigInt(Math.round(Number(herdAda) * 1e6)),
+                  minOut: 1n,
+                  deadline: now0 + 60 * 60_000,
+                  submittedAt: now0 + i,
+                })));
+              })}>Release the herd</button>
+            </div>
+          </div>
+        )}
+        {msg && <p className="note" style={{ marginTop: 10 }}>{msg.text}{msg.tx && <> · <a href={scan(msg.tx)} target="_blank" rel="noreferrer">view transaction</a></>}</p>}
       </div>
 
       <div className="card">
@@ -199,6 +236,20 @@ export default function PoolTrade() {
             ))}
           </tbody>
         </table>
+      </div>
+      <div className="card">
+        <h2>Recent pool transactions</h2>
+        <p className="sub">Every batch clear spends the pool, so each row here is the pool’s creation or a batch the contract accepted.</p>
+        {batches.length === 0 ? <p className="note">Loading…</p> : (
+          <table>
+            <thead><tr><th>Time</th><th>Transaction</th></tr></thead>
+            <tbody>
+              {batches.map((b) => (
+                <tr key={b.tx}><td>{new Date(b.time).toLocaleString()}</td><td><a href={scan(b.tx)} target="_blank" rel="noreferrer"><code>{b.tx.slice(0, 16)}…</code></a></td></tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </div>
       {dep && <p className="note">Settings NFT {settingsRefFor(dep.settings, network === "mainnet" ? 1 : 0).policyId.slice(0, 12)}… · pool seed {dep.pool.seed.txHash.slice(0, 12)}…#{dep.pool.seed.outputIndex}</p>}
     </>

@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 
+import { Story } from "./Story";
 import type { Mode } from "./three/Scene";
 
 const Scene = lazy(() => import("./three/Scene").then((m) => ({ default: m.Scene })));
@@ -11,10 +12,6 @@ type Section = { id: string; mode: Mode };
 
 const SECTIONS: Section[] = [
   { id: "hero", mode: "hero" },
-  { id: "bots", mode: "robots" },
-  { id: "panic", mode: "panic" },
-  { id: "fix", mode: "batch" },
-  { id: "numbers", mode: "hero" },
   { id: "chain", mode: "chain" },
   { id: "trust", mode: "trust" },
   { id: "cta", mode: "hero" },
@@ -79,48 +76,7 @@ export function Landing() {
         </div>
       </section>
 
-      <section id="bots" ref={reg("bots")} className="sec sec-left">
-        <h2 className="display-2">AI bots trade<br />the same way</h2>
-        <p className="mono">
-          More and more DEX trading is done by AI agents. 
-          Most of them read the same signals and run the same strategies.
-        </p>
-      </section>
-
-      <section id="panic" ref={reg("panic")} className="sec sec-right">
-        <h2 className="display-2">One alarm.<br />Every bot sells.</h2>
-        <p className="mono">
-          A normal pool fills them one after another. Each one pays the price the 
-          last one left. The last bot in line gets the worst price, and the pool 
-          price crashes far below the market price in a single block.
-        </p>
-      </section>
-
-      <section id="fix" ref={reg("fix")} className="sec sec-left">
-        <h2 className="display-2">Batch them.<br />Same price.<br />Slow the fall.</h2>
-        <div className="steps">
-          <div><span className="num">01</span><b>Batch</b><p className="mono">Orders in the same window clear together at one fair price.</p></div>
-          <div><span className="num">02</span><b>Breaker</b><p className="mono">The pool price can move at most 3% per window.</p></div>
-          <div><span className="num">03</span><b>Cooldown</b><p className="mono">After a capped window the pool pauses, so arbitrage can refill it.</p></div>
-        </div>
-      </section>
-
-      <section id="numbers" ref={reg("numbers")} className="sec sec-split">
-        <div>
-          <h2 className="display-2">No more<br />last in line</h2>
-          <p className="mono">10 bots each sell 5,000 ADA into a 1M ADA / 400k USDM pool at the same moment.</p>
-        </div>
-        <table className="cmp">
-          <thead><tr><th></th><th><Mark size={12} /> Herd Breaker</th><th>Normal pool</th></tr></thead>
-          <tbody>
-            <tr><td>Worst price</td><td className="hi">0.3922</td><td>0.3635</td></tr>
-            <tr><td>Pool crash</td><td className="hi">≤3% / window</td><td>9.3%</td></tr>
-            <tr><td>Same window</td><td className="hi">1 price</td><td>10 prices</td></tr>
-            <tr><td>Speed</td><td>4 windows</td><td>1 block</td></tr>
-          </tbody>
-          <caption className="mono">Simulation, arbitrage half-life 30 s. Try it in the Herd Lab.</caption>
-        </table>
-      </section>
+      <Story />
 
       <section id="chain" ref={reg("chain")} className="sec sec-right">
         <h2 className="display-2">Verified<br />on-chain</h2>
@@ -129,6 +85,14 @@ export function Landing() {
           it checks every payout, the price, the cap and the cooldown 
           before a batch becomes a block.
         </p>
+        <div className="receipts">
+          <p className="mono label">Live on Cardano preprod · real transactions</p>
+          <ul>
+            <li><a href="https://preprod.cardanoscan.io/transaction/26908585a984da28d089f8fb668285e4ecbb8b3cff9c25eb35840cfb097fbf74" target="_blank" rel="noreferrer"><span>10 bots place sell orders</span><code>26908585a9…</code></a></li>
+            <li><a href="https://preprod.cardanoscan.io/transaction/3b8ba338baa0101d713b0ebb9094b50221b355ebc5461e270baacf15bbdaaa9c" target="_blank" rel="noreferrer"><span>Window 1: 6 orders, one price, breaker → cooldown</span><code>3b8ba338ba…</code></a></li>
+            <li><a href="https://preprod.cardanoscan.io/transaction/2634f8d2a00b694e174a25d763e876a71c3253a82ae70cd8b15fd8516ca39162" target="_blank" rel="noreferrer"><span>Window 2: last 4 orders after cooldown</span><code>2634f8d2a0…</code></a></li>
+          </ul>
+        </div>
       </section>
 
       <section id="trust" ref={reg("trust")} className="sec sec-trust">
