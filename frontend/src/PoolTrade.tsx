@@ -17,7 +17,14 @@ const network = (env.VITE_CARDANO_NETWORK ?? "preprod") as "preprod" | "preview"
 
 function makeProvider() {
   if ((env.VITE_PROVIDER ?? "blockfrost") === "koios") {
-    return new KoiosProvider(network === "mainnet" ? "api" : network, env.VITE_KOIOS_TOKEN);
+    const koios = new KoiosProvider(network === "mainnet" ? "api" : network, env.VITE_KOIOS_TOKEN);
+    // Koios sends no CORS allow-origin header, so browsers block direct calls.
+    // VITE_KOIOS_PROXY (e.g. "/koios") routes them through this site instead:
+    // vercel.json and vite.config.ts forward it to the Koios API.
+    if (env.VITE_KOIOS_PROXY) {
+      (koios as unknown as { _axiosInstance: { defaults: { baseURL: string } } })._axiosInstance.defaults.baseURL = env.VITE_KOIOS_PROXY;
+    }
+    return koios;
   }
   if (!env.VITE_BLOCKFROST_PROJECT_ID) return null;
   return new BlockfrostProvider(env.VITE_BLOCKFROST_PROJECT_ID);

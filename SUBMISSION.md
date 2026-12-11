@@ -3,6 +3,7 @@
 Everything needed to finish the Cardano DevX Hackathon submission (due 13 Dec 2026, 23:30 IST).
 
 - Pitch deck: https://claude.ai/artifact/A4mYvCF1cKzskaVX17KHAb (export as PDF or .pptx from Share › Export)
+- Live app: https://herd-breaker.vercel.app
 - Repo: https://github.com/Lakshmikanth-3/Herd-Breaker
 
 ## 1. Deploy to preprod

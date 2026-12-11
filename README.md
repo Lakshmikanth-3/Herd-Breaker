@@ -12,6 +12,8 @@ cooldown after a capped window so arbitrage can refill the pool.
 Built on Cardano for the Cardano DevX Hackathon (Dec 2026), scaffolded with
 `cardano-init --contracts-library -d yaci`.
 
+**Live app:** https://herd-breaker.vercel.app (Pool & Trade reads the live preprod pool)
+
 ## How it works
 
 1. Traders place **orders** (UTxOs at the pool's order script).
