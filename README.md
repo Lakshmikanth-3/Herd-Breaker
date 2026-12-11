@@ -14,7 +14,7 @@ Built on Cardano for the Cardano DevX Hackathon (Dec 2026), scaffolded with
 
 **Live app:** https://herd-breaker.vercel.app (Pool & Trade reads the live preprod pool)
 
-**Pitch:** [docs/herd-breaker-pitch.pdf](docs/herd-breaker-pitch.pdf) · **Full report:** [docs/PROJECT_REPORT.md](docs/PROJECT_REPORT.md)
+**Pitch:** [docs/herd-breaker-pitch.pdf](docs/herd-breaker-pitch.pdf) · **Full report:** [docs/PROJECT_REPORT.md](docs/PROJECT_REPORT.md) · **Threat model:** [docs/SECURITY.md](docs/SECURITY.md)
 
 ## How it works
 
@@ -77,7 +77,7 @@ own Blockfrost or Koios key, and the `deployment.<network>.json` that
 
 ## Tests
 
-- **On-chain:** 54 Aiken tests, covering the clearing math, valid batches (sells, buys, mixed), and attacks: underpayment by one unit, wrong address, missing tag, skimmed price, `k` decrease, breaker, window, cooldown, back-dated validity, deadline, batch size, pause, cooldown not recorded, reserves taken, junk tokens, unparseable order input, missing NFT, order Fill without Clear, a pool naming another order script, cancel/expire, create and LP paths.
+- **On-chain:** 954 checks: 54 example tests plus 9 property tests (`on-chain/lib/hb/properties.ak`, 100 random cases each) for rounding, order splitting, the constant-product bound and the breaker. The example tests cover covering the clearing math, valid batches (sells, buys, mixed), and attacks: underpayment by one unit, wrong address, missing tag, skimmed price, `k` decrease, breaker, window, cooldown, back-dated validity, deadline, batch size, pause, cooldown not recorded, reserves taken, junk tokens, unparseable order input, missing NFT, order Fill without Clear, a pool naming another order script, cancel/expire, create and LP paths.
 - **Off-chain:** 24 vitest tests, including 200 random batches checked against the TypeScript mirror of the on-chain verifier, and owner address round-trips.
 - **Devnet end-to-end:** `off-chain/src/e2e.integration.test.ts` covers 10 sellers in one batch, a capped batch with the cooldown enforced on-chain, cancel, expire, and LP. It runs under `just test` when Yaci DevKit is available (Linux / macOS); all 4 pass on a Yaci devnet. Measured: a 15-order Clear uses 7.7M mem / 3.2B steps and is 11.5 KB.
 
