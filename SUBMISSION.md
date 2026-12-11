@@ -1,8 +1,19 @@
 # Herd Breaker: submission kit
 
-Everything needed to finish the Cardano DevX Hackathon submission (due 13 Dec 2026, 23:30 IST).
+Everything needed to finish the submission. Deadline: **13 Dec 2026, 18:00 UTC (23:30 IST)**. Only the commit you name in the final form is judged.
 
-- Pitch deck: https://claude.ai/artifact/A4mYvCF1cKzskaVX17KHAb (export as PDF or .pptx from Share › Export)
+## Final form (opens on the hackathon page)
+
+| Field | Value |
+|---|---|
+| Repository URL | https://github.com/Lakshmikanth-3/Herd-Breaker |
+| Final commit SHA | run `git rev-parse HEAD` after your last push |
+| Hosted frontend (optional) | https://herd-breaker.vercel.app |
+
+The pitch PDF is in this repo at `docs/herd-breaker-pitch.pdf`, so the project stays in the running even without the 15 Dec call.
+
+- Pitch PDF: `docs/herd-breaker-pitch.pdf`
+- Pitch deck (editable): https://claude.ai/artifact/A4mYvCF1cKzskaVX17KHAb (export as PDF or .pptx from Share › Export)
 - Live app: https://herd-breaker.vercel.app
 - Repo: https://github.com/Lakshmikanth-3/Herd-Breaker
 
