@@ -1,0 +1,36 @@
+=== herd settings-init
+Bundled 5 validators from blueprint.
+Funded wallet from the devnet faucet.
+Settings launched (default HerdParams). tx aa8a4a16bfcfd76a87df8294421996d085b9a2ca3de84e95e9bfeeacd70f69fb
+=== herd pool-create 10000 4000
+Bundled 5 validators from blueprint.
+Minted test USDM: tx 5f7613dad113118a9254ca65ed74a0efa737bb7a6dbfee937b4d34476c8c3ae9
+Pool created: 10000 ADA / 4000 USDM. tx 544bb8f459c601a44780403b8706b1247beb361c6ad41e696a0b7afc54b389a6
+  pool addr_test1wr7p5wa6t8fz6z6zcn50v2fekkmyr22l4m5m0jdahnzxejq6mhfgc
+  orders addr_test1wq3cuzkdq55ddv6gf6el4mnyxg4t6kt27ppurse4vnzv5mqt35lu0
+  pool hash / NFT + LP policy fc1a3bba59d22d0b42c4e8f62939b5b641a95faee9b7c9bdbcc46cc8
+  order script 238e0acd0528d6b3484eb3faee64322abd596af043c1c33564c4ca6c
+  saved to pool.json and deployment.preview.json (copy the latter to frontend/public/)
+=== herd status
+Bundled 5 validators from blueprint.
+Blueprint: bundled
+Settings: {"pauseOrders":false,"feeBps":"30","windowMs":20000,"maxBatchMoveBps":"300","capTriggerBps":"240","cooldownMs":120000,"priceTickBps":"1","clearerFeeLovelace":"300000","maxOrdersPerBatch":20}
+Pool: 10,000 ADA / 4,000 USDM  spot 0.400000 USDM/ADA
+  next batch now
+  orders waiting: 0
+=== herd herd 10 10
+Bundled 5 validators from blueprint.
+Funded 10 agents: tx fa1665df7cccb447e5ea7c354b3012280c866af7aa7f6675462805230c765f61
+10 agents placed sell orders in the same window. Run: clearer
+=== herd clearer 6
+Bundled 5 validators from blueprint.
+Cleared 10 orders at 0.394902 USDM/ADA, pool moved -195 bps. tx 5ddb42d4b1a1ce61c0480c492b247b54fed46feaabf63085c12fe03be602bf68
+Waiting 15 s for the window…
+Nothing to clear.
+=== herd status
+Bundled 5 validators from blueprint.
+Blueprint: bundled
+Settings: {"pauseOrders":false,"feeBps":"30","windowMs":20000,"maxBatchMoveBps":"300","capTriggerBps":"240","cooldownMs":120000,"priceTickBps":"1","clearerFeeLovelace":"300000","maxOrdersPerBatch":20}
+Pool: 10,099 ADA / 3,960.904683 USDM  spot 0.392208 USDM/ADA
+  next batch now
+  orders waiting: 0

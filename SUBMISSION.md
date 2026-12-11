@@ -59,6 +59,8 @@ Copy the transaction hashes from the output into the form (step 3) and the READM
 
 **Testing:** 54 on-chain checks, 24 off-chain unit tests, 4/4 end-to-end tests on a devnet.
 
+**Devnet run (CLI, 11 Dec 2026):** 10 agents sold 10 ADA each in one window; one transaction cleared all 10 at 0.394902 USDM/ADA, pool moved -1.95% (cap 3%). Full log: `demo-run/devnet-run.log`.
+
 **Preprod transactions:** [paste hashes after step 1]
 
 **Team:** Lakshmi Kanth S, [teammates]
