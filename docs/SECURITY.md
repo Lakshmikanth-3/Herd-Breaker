@@ -76,7 +76,7 @@ The key design choice: **the clearer is never trusted.** It proposes a price and
 | Attack | On-chain check | Test(s) |
 |---|---|---|
 | Mint more LP tokens than the deposit is worth | LP minted ≤ the proportional share | `fail_deposit_overmint`, `deposit_proportional` |
-| One-sided deposit to move the price | Deposits must be proportional | `fail_deposit_one_sided` |
+| One-sided deposit to move the price | LP minted is capped by the smaller side, so a one-sided deposit mints nothing | `fail_deposit_one_sided` |
 | Withdraw more than your share | Withdrawal ≤ the proportional share | `fail_withdraw_too_much`, `withdraw_proportional` |
 | Mint LP tokens without touching the pool | LP minting requires the pool to be spent | `fail_lp_mint_without_pool` |
 

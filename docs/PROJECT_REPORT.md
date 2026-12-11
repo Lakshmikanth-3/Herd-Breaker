@@ -248,11 +248,12 @@ npm start -- clearer 6
 
 | Revenue | Status |
 |---|---|
-| 0.30% swap fee | **Live.** Set on-chain in Settings; today it goes to liquidity providers. A protocol share can be switched on through the same Settings UTxO. |
-| 0.3 ADA per order, paid to the clearer | **Live.** We run the first clearer as a service; anyone can compete. |
+| 0.30% swap fee | **Live.** Set on-chain in Settings; today all of it goes to liquidity providers. |
+| Protocol share of the swap fee | **Plan.** Needs a validator upgrade. |
+| 0.3 ADA per order, paid to the clearer | **Live.** Clearing is open to anyone; the repo includes a scheduled keeper. |
 | Licensing the batch-and-breaker design to other DEXs/AMMs and AI-agent platforms | **Plan** |
 
-Who pays: AI-agent operators, who get fair fills in a panic, and liquidity providers, whose pools don't crash. Market sizing: [to add].
+Who pays: AI-agent operators, who get fair fills in a panic, and liquidity providers, whose pools don't crash.
 
 ---
 

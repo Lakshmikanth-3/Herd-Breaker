@@ -52,7 +52,7 @@ Copy the transaction hashes from the output into the form (step 3) and the READM
 | 0:50 | Scroll: Batch / Breaker / Cooldown | “Herd Breaker batches orders in the same window at one fair price, caps the move at 3% per window, then cools down so arbitrage can refill the pool.” |
 | 1:20 | Herd Lab, move the sliders | “Same panic, side by side. The worst-off agent gets 0.3922 instead of 0.3635, and the pool never drops more than 3% per window.” |
 | 1:50 | Terminal: `npm start -- clear`, then the tx on a preprod explorer | “The clearer proposes the price off-chain. The Aiken contract checks every payout, the price, the cap and the cooldown before it accepts the batch.” |
-| 2:30 | Test output: 54 on-chain, 4/4 e2e | “54 on-chain checks including attacks, and end-to-end tests on a devnet.” |
+| 2:30 | Test output: 954 on-chain checks, 4/4 e2e | “54 attack tests plus property tests on random inputs, 954 on-chain checks, and end-to-end tests on a devnet.” |
 | 2:50 | Closing slide | “Herd Breaker: fair prices, calm pools.” |
 
 ## 3. Form answers
@@ -69,7 +69,7 @@ Copy the transaction hashes from the output into the form (step 3) and the READM
 
 **Tech:** Aiken (Plutus V3), contracts-library Settings, MeshJS 2, React + three.js frontend, Yaci DevKit devnet.
 
-**Testing:** 54 on-chain checks, 24 off-chain unit tests, 4/4 end-to-end tests on a devnet.
+**Testing:** 954 on-chain checks (54 example tests + 9 property tests × 100 random cases), 24 off-chain unit tests, 4/4 end-to-end tests on a devnet. Threat model: docs/SECURITY.md.
 
 **Devnet run (CLI, 11 Dec 2026):** 10 agents sold 10 ADA each in one window; one transaction cleared all 10 at 0.394902 USDM/ADA, pool moved -1.95% (cap 3%). Full log: `demo-run/devnet-run.log`.
 
