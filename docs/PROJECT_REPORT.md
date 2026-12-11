@@ -1,0 +1,295 @@
+# Herd Breaker: project report
+
+A batch-clearing pool on Cardano that stays fair when many AI trading agents react to the same signal at once.
+
+| | |
+|---|---|
+| Event | Cardano DevX Hackathon, 10–15 Dec 2026 |
+| Repository | https://github.com/Lakshmikanth-3/Herd-Breaker |
+| Live app | https://herd-breaker.vercel.app |
+| Pitch | [`docs/herd-breaker-pitch.pdf`](herd-breaker-pitch.pdf) |
+| Network | Cardano preprod (validators deployed 11 Dec 2026) |
+| Team | Lakshmi Kanth S, [teammates] |
+
+---
+
+## 1. Summary
+
+More and more DEX trading is done by AI agents. Many of them read the same feeds and run similar strategies, so a single alarm can make them all sell in the same moment. A normal constant-product pool fills those orders one after another: each order moves the price for the next, the pool crashes far below the market, and the last agent in line gets the worst price.
+
+Herd Breaker changes how a panic is handled:
+
+1. **Batch.** Orders that arrive in the same time window clear together at one uniform price.
+2. **Breaker.** The pool's price after a batch may move at most 3% per window. Orders that don't fit wait for the next window.
+3. **Cooldown.** After a window that hits the trigger, the pool pauses so arbitrage can bring the price back toward the market.
+
+The clearing price is computed off-chain by a clearer that anyone can run. The Aiken validators verify every batch on-chain, so the clearer is never trusted.
+
+**Result (simulation, 10 agents × 5,000 ADA into a 1M ADA / 400k USDM pool, both pools given the same arbitrage):**
+
+| | Herd Breaker | Normal pool |
+|---|---|---|
+| Worst price an agent got (USDM per ADA, market 0.4000) | **0.3922** | 0.3635 |
+| Pool price drop | **at most 3% per window** | 9.3% in one block |
+| Prices paid in the same window | **1** | 10 |
+| Time to fill everyone | 4 windows | 1 block |
+
+The worst-off agent receives about 7.9% more. The trade-off is time: a few windows instead of one block.
+
+---
+
+## 2. Architecture
+
+The project was generated with `cardano-init 0.6.1 --contracts-library -d yaci`, so the first commit is the scaffold. Components talk only through the blueprint and `.env`, as the scaffold's interface contract requires.
+
+```
+herd-breaker/
+├── on-chain/     Aiken validators (Plutus V3) → blueprint/plutus.json
+├── off-chain/    MeshJS: solver, simulator, transaction builders, CLI, tests
+├── devnet/       Yaci DevKit local chain for end-to-end tests
+├── frontend/     React + three.js: landing, How it works, Herd Lab, Pool & Trade
+├── spec/         Protocol specification (Markdown)
+├── demo-run/     Logs of the devnet and preprod runs
+└── docs/         Pitch PDF and this report
+```
+
+| Layer | Technology |
+|---|---|
+| On-chain | Aiken v1.1.24, Plutus V3, stdlib v4.0.0, contracts-library-aiken v0.1.0 |
+| Off-chain | MeshJS 2.0.1, `@contracts-library/meshjs` 0.2.0, TypeScript, Vitest |
+| Devnet | Yaci DevKit |
+| Frontend | Vite 5, React 18, three.js / @react-three/fiber |
+| Chain access | Demeter (Blockfrost-compatible), Blockfrost, or the public Koios API |
+| Hosting | Vercel |
+
+### 2.1 On-chain
+
+**Settings (contracts-library).** Protocol parameters live in a contracts-library Settings UTxO, read as a reference input. This keeps the risk limits on-chain and changeable only by the Settings authority:
+
+| Parameter | Default |
+|---|---|
+| `pause_orders` | false |
+| `fee_bps` (swap fee) | 30 (0.30%) |
+| `window_ms` (batch window) | 20,000 ms |
+| `max_batch_move_bps` (breaker) | 300 (3%) |
+| `cap_trigger_bps` (cooldown trigger) | 240 (2.4%) |
+| `cooldown_ms` | 120,000 ms |
+| `price_tick_bps` | 1 |
+| `clearer_fee_lovelace` | 300,000 (0.3 ADA per order) |
+| `max_orders_per_batch` | 20 |
+
+**`herd_pool` validator** (spend + mint), parameterised by the Settings policy and a one-shot seed UTxO:
+
+- *Mint:* `Create` mints exactly one `HB_POOL` NFT from the seed; `Lp` mints or burns `HB_LP` liquidity tokens.
+- *Spend, `Clear { p_num, p_den }`*, the batch clear. The contract checks:
+  - every order input is paid at the batch price, with each payout tagged with that order's `OutputReference` so payouts can't be swapped or merged;
+  - the CPMM invariant holds after the swap, with the fee charged on the net input;
+  - the price is **optimal to one tick** for whichever side is net: the batch must fail at the price one tick better;
+  - the post-clear spot price moved at most `max_batch_move_bps` within the window, and the cooldown is respected;
+  - the new pool output equals the old value with only the two reserves changed, so no junk tokens can be added to the pool;
+  - every input at the order script parses as an order.
+- *Spend, `Deposit` / `Withdraw`:* liquidity in and out at the current price.
+
+**`herd_order` validator.** An order is a UTxO at the order script with a datum (side, amount, minimum out, deadline, owner). Redeemers:
+
+- `Fill`: only inside a valid pool `Clear`;
+- `Cancel`: the owner's signature;
+- `Expire`: anyone may refund it to the owner after the deadline.
+
+Funds can therefore never be stuck.
+
+The clearing maths lives in `on-chain/lib/hb/clearing.ak` (`pay_sell`, `pay_buy`, `cpmm_ok`, `is_optimal`, `move_within`), and the types in `on-chain/lib/hb/types.ak`.
+
+### 2.2 Off-chain
+
+- `math.ts` mirrors the on-chain checks exactly, plus `solveClearingPrice`, `selectBatch`, `simulateSequential`, `simulateHerdBreaker` and an arbitrage model.
+- `herd.ts` contains the `HerdBreaker` class. It reads the pool and lists safe orders, skipping any UTxO that would break a batch. It also has builders for: mint test token, create pool, place order(s), cancel, expire, clear, deposit and withdraw.
+- `settings.ts` launches and decodes the Settings instance.
+- `cli.ts` is the `herd` CLI, with these commands:
+  - `status`, `compare`
+  - `settings-init`, `pool-create`
+  - `order`, `orders`, `cancel`, `expire`
+  - `clear`, `clearer`
+  - `herd <n> <ada>`, which spawns n agent wallets that sell at once
+  - `deposit`, `withdraw`
+- `node.ts` handles provider selection from `.env`:
+  - `INDEXER_URL` set → the local Yaci devnet;
+  - `CHAIN_PROVIDER=koios` → public Koios;
+  - otherwise → Demeter.
+
+### 2.3 Frontend
+
+| Route | What it is |
+|---|---|
+| `#/` | Landing page with a fixed 3D scene that changes as you scroll: calm pool → AI bots → panic and fire → batch box, breaker gate and cooldown clock → on-chain blocks → trust facts |
+| `#/learn` | "How it works": a 5-chapter story simple enough for a child, with a live market-price vs pool-price meter and the 3% cap marked |
+| `#/lab` | Herd Lab: change the number of agents, order size, cap and arbitrage speed, and compare a normal pool with Herd Breaker on two charts |
+| `#/pool` | Pool & Trade: live preprod pool state (reserves, price, next batch, breaker status), waiting orders, and order placement with a CIP-30 wallet |
+
+The 3D chunk loads only on the landing and How-it-works pages, and the wallet chunk only on Pool & Trade.
+
+---
+
+## 3. Deployment (Cardano preprod)
+
+| Item | Value |
+|---|---|
+| Settings NFT policy ID | `2a0e7ee4fb4ea11ea034f36a948f0a55c2da19184eb7d7a8cc10b5e1` |
+| Settings script address | `addr_test1wq4qulhyld82z84qxnek49y0pf2u9kserp8t04agesgttcg6uaejq` |
+| Pool script hash (= `HB_POOL` / `HB_LP` policy ID) | `d61169f7bcc243d7eec0e840379a57f99ac4dd5b6e96e39492a96b78` |
+| Pool script address | `addr_test1wrtpz60hhnpy84lwcr5yqdu62lue43xatdhfdcu5j25kk7qemrw3c` |
+| Order script hash | `61318fbad2fe01cc82335d95a173767d7ba66a12df622c8c30424d86` |
+| Order script address | `addr_test1wpsnrra66tlqrnyzxdwetgtnwe7hhfn2zt0kytyvxppymps8q5220` |
+
+### Live run on preprod (11 Dec 2026)
+
+| Step | Result | Transaction |
+|---|---|---|
+| Launch Settings | Default parameters | [2345c0b1…](https://preprod.cardanoscan.io/transaction/2345c0b13edf04b93373e8282845d31bfb676e1d3046b9b5a8a326a0a7595697) |
+| Mint test USDM | | [0fa3e40f…](https://preprod.cardanoscan.io/transaction/0fa3e40f6d6ac8732215550610ba33816902c20d66870cb96c15496272ad191c) |
+| Create pool | 2,000 ADA / 800 USDM (0.4000) | [2f50acba…](https://preprod.cardanoscan.io/transaction/2f50acba464e7890d840287dffa7bc39ed73fe7a3777509994f293b3bf70dec6) |
+| 10 agents sell 5 ADA each in one window | 10 orders | [26908585…](https://preprod.cardanoscan.io/transaction/26908585a984da28d089f8fb668285e4ecbb8b3cff9c25eb35840cfb097fbf74) |
+| Batch 1 | 6 orders at one price, 0.392924; pool −2.93% → cooldown | [3b8ba338…](https://preprod.cardanoscan.io/transaction/3b8ba338baa0101d713b0ebb9094b50221b355ebc5461e270baacf15bbdaaa9c) |
+| Batch 2, after the cooldown | 4 orders at 0.383538; pool −1.84% | [2634f8d2…](https://preprod.cardanoscan.io/transaction/2634f8d2a00b694e174a25d763e876a71c3253a82ae70cd8b15fd8516ca39162) |
+
+Final pool state: 2,049 ADA / 780.925 USDM, spot price 0.381125. The full log is in [`demo-run/preprod-run.log`](../demo-run/preprod-run.log).
+
+This run shows all three rules on a public chain: one price per batch, the breaker stopping the first batch just under 3%, and the contract enforcing the cooldown before the rest cleared.
+
+---
+
+## 4. Testing
+
+| Suite | Count | Where it runs |
+|---|---|---|
+| Aiken checks (on-chain) | 54 | `just test` (on-chain stage) |
+| Off-chain unit tests | 24 | `just test` (off-chain stage) |
+| End-to-end tests | 4 / 4 passing | local Yaci DevKit devnet |
+
+**On-chain checks** cover the happy paths and attack cases:
+
+- payouts at the wrong price or swapped between orders
+- a non-optimal price
+- going past the breaker cap
+- clearing during the cooldown
+- junk tokens added to the pool output
+- foreign inputs at the order script
+- cancel without the owner's signature
+- expiring before the deadline
+
+**End-to-end tests** on the devnet:
+
+1. 10 sellers clear in one batch at one price.
+2. A big herd is capped, the cooldown is enforced on-chain, then the rest clears.
+3. Cancel by the owner, and expire after the deadline.
+4. LP deposit and withdraw keep the price.
+
+**Measured costs** on the devnet:
+
+| Batch size | Memory | CPU steps | Transaction size |
+|---|---|---|---|
+| 10 orders | ≈ 5.0M | ≈ 2.0B | ≈ 10.5 KB |
+| 15 orders | ≈ 7.7M | ≈ 3.2B | ≈ 11.5 KB |
+
+A separate devnet run of the CLI is in [`demo-run/devnet-run.log`](../demo-run/devnet-run.log): 10 agents cleared in one transaction at 0.394902, a −1.95% move.
+
+---
+
+## 5. Security notes
+
+- **The clearer is untrusted.** Every value it proposes (the price, the payouts, the new pool state) is checked by the validator. The price must be optimal to one tick, so a clearer can't skim by choosing a worse price.
+- **No payout swapping.** Each payout carries its order's `OutputReference`.
+- **No pool bloat.** The pool output must keep its value exactly, except for the two reserves.
+- **Order hygiene.** On-chain, every input at the order script must parse as an order. Off-chain, `isSafeOrder` skips UTxOs that would break a batch: a datum claiming more than the UTxO holds, extra tokens, a reference script, or a script owner.
+- **No stuck funds.** Owners can cancel, and anyone can refund an expired order to its owner.
+- **Risk limits on-chain.** The cap, cooldown, fee and pause switch live in a contracts-library Settings UTxO.
+- **Secrets stay local.** `.env` is git-ignored. The public frontend uses no secret keys: it reads preprod through Koios via a same-origin `/koios` proxy.
+
+**Not done:** there has been no external audit. contracts-library is pre-release (v0.x) and unaudited, as its authors state.
+
+---
+
+## 6. How to run
+
+```bash
+just build                    # on-chain → blueprint → off-chain → frontend
+just test                     # on-chain, off-chain and devnet end-to-end tests
+just frontend                 # dev server; Herd Lab needs no setup
+```
+
+To run Pool & Trade against preprod:
+
+1. Copy `frontend/.env.example` to `frontend/.env.local`.
+2. Choose a provider:
+   - Blockfrost: set `VITE_BLOCKFROST_PROJECT_ID`, or
+   - Koios: set `VITE_PROVIDER=koios`, with an optional `VITE_KOIOS_TOKEN`.
+
+The CLI on preprod reads the root `.env`, which is git-ignored:
+
+- `CARDANO_NETWORK=preprod`
+- `MNEMONIC=<a test-only wallet>`
+- either `DEMETER_API_KEY`, or `CHAIN_PROVIDER=koios` for no key
+
+Then, from `off-chain/`:
+
+```bash
+npm start -- settings-init
+npm start -- pool-create 2000 800
+npm start -- herd 10 5
+npm start -- clearer 6
+```
+
+---
+
+## 7. Business model
+
+| Revenue | Status |
+|---|---|
+| 0.30% swap fee | **Live.** Set on-chain in Settings; today it goes to liquidity providers. A protocol share can be switched on through the same Settings UTxO. |
+| 0.3 ADA per order, paid to the clearer | **Live.** We run the first clearer as a service; anyone can compete. |
+| Licensing the batch-and-breaker design to other DEXs/AMMs and AI-agent platforms | **Plan** |
+
+Who pays: AI-agent operators, who get fair fills in a panic, and liquidity providers, whose pools don't crash. Market sizing: [to add].
+
+---
+
+## 8. Known limits and next steps
+
+- **Slower fills.** Settlement takes a few windows instead of one block. This is the cost of fairness.
+- **Batch size.** Batches are limited by transaction size and execution units; about 15–20 orders per transaction were measured.
+- **One pair.** Each pool is a single trading pair.
+- **Wallet trading not yet tested by us.** The Pool & Trade page reads live preprod data; placing an order from a browser wallet (Eternl, Lace) still needs a manual test.
+- **Windows.** `just test` stops at the devnet stage on Windows, because Yaci DevKit's CLI supports only Linux and macOS. It passes there and under WSL.
+- **Next:** an open clearer bot, more trading pairs, the protocol fee share, an external audit, then mainnet.
+
+---
+
+## 9. Third-party code
+
+| Component | Use |
+|---|---|
+| cardano-init 0.6.1 | Project scaffold (first commit) |
+| contracts-library (Aiken + `@contracts-library/meshjs`) | Settings contract and builders |
+| MeshJS | Transaction building, wallets, providers |
+| Aiken stdlib | On-chain standard library |
+| Yaci DevKit | Local devnet |
+| React, three.js, @react-three/fiber/drei, Vite | Frontend |
+| Space Grotesk, JetBrains Mono (@fontsource) | Fonts |
+
+Everything else (the validators, clearing maths, solver, simulator, CLI, tests and frontend) was written for this hackathon.
+
+---
+
+## 10. Hackathon checklist
+
+| Requirement | Status |
+|---|---|
+| Public repo created during the Hackathon Period | Yes (10 Dec, 18:51 UTC) |
+| First commit generated by cardano-init; uses contracts-library | Yes |
+| `just build` / `just test` pass, including devnet end-to-end tests | Yes (Linux/macOS/WSL) |
+| Tests written for our own validators | 54 on-chain, 24 off-chain, 4 end-to-end |
+| Validators on preprod; addresses and policy IDs in the README | Yes |
+| Frontend: one command, `.env.example`, external provider key | `just frontend`; Blockfrost or Koios |
+| Pitch with profitability, as a PDF in the repo | `docs/herd-breaker-pitch.pdf` |
+| Team members and overview in the README | Overview: yes. Team members: [to add] |
+| Kickoff and final forms | Done by the team on the hackathon site |

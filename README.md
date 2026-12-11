@@ -14,7 +14,7 @@ Built on Cardano for the Cardano DevX Hackathon (Dec 2026), scaffolded with
 
 **Live app:** https://herd-breaker.vercel.app (Pool & Trade reads the live preprod pool)
 
-**Pitch:** [docs/herd-breaker-pitch.pdf](docs/herd-breaker-pitch.pdf)
+**Pitch:** [docs/herd-breaker-pitch.pdf](docs/herd-breaker-pitch.pdf) · **Full report:** [docs/PROJECT_REPORT.md](docs/PROJECT_REPORT.md)
 
 ## How it works
 
