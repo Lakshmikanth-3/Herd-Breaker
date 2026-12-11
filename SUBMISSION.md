@@ -7,7 +7,7 @@ Everything needed to finish the Cardano DevX Hackathon submission (due 13 Dec 20
 
 ## 1. Deploy to preprod
 
-You need a free Demeter API key for Cardano preprod (https://demeter.run) and a test wallet funded from the preprod faucet (https://docs.cardano.org/cardano-testnets/tools/faucet).
+Done (see form answers below). To redo it: the CLI can use the public Koios API with no key (`CHAIN_PROVIDER=koios` in `.env`), or a Demeter key. You need a free Demeter API key for Cardano preprod (https://demeter.run) and a test wallet funded from the preprod faucet (https://docs.cardano.org/cardano-testnets/tools/faucet).
 
 Add these to the root `.env` yourself; never commit it:
 
@@ -61,6 +61,11 @@ Copy the transaction hashes from the output into the form (step 3) and the READM
 
 **Devnet run (CLI, 11 Dec 2026):** 10 agents sold 10 ADA each in one window; one transaction cleared all 10 at 0.394902 USDM/ADA, pool moved -1.95% (cap 3%). Full log: `demo-run/devnet-run.log`.
 
-**Preprod transactions:** [paste hashes after step 1]
+**Live on preprod (11 Dec 2026):** a 10-agent panic, capped and cooled down on-chain. Full log: `demo-run/preprod-run.log`.
+- Settings: [2345c0b13e…](https://preprod.cardanoscan.io/transaction/2345c0b13edf04b93373e8282845d31bfb676e1d3046b9b5a8a326a0a7595697)
+- Pool created (2,000 ADA / 800 USDM): [2f50acba46…](https://preprod.cardanoscan.io/transaction/2f50acba464e7890d840287dffa7bc39ed73fe7a3777509994f293b3bf70dec6)
+- 10 agents place sell orders: [26908585a9…](https://preprod.cardanoscan.io/transaction/26908585a984da28d089f8fb668285e4ecbb8b3cff9c25eb35840cfb097fbf74)
+- Batch 1, 6 orders at one price 0.392924, pool −2.93% → cooldown: [3b8ba338ba…](https://preprod.cardanoscan.io/transaction/3b8ba338baa0101d713b0ebb9094b50221b355ebc5461e270baacf15bbdaaa9c)
+- Batch 2 after cooldown, 4 orders at 0.383538: [2634f8d2a0…](https://preprod.cardanoscan.io/transaction/2634f8d2a00b694e174a25d763e876a71c3253a82ae70cd8b15fd8516ca39162)
 
 **Team:** Lakshmi Kanth S, [teammates]

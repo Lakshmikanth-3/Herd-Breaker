@@ -79,11 +79,18 @@ own Blockfrost or Koios key, and the `deployment.<network>.json` that
 
 ## Deployment
 
+Live on Cardano preprod since 11 Dec 2026 (full log: `demo-run/preprod-run.log`, deployment: `frontend/public/deployment.preprod.json`).
+
 | Item | Preprod |
 |---|---|
-| Settings NFT policy | _not deployed yet_ |
-| Pool script (NFT + LP policy) | _not deployed yet_ |
-| Order script | _not deployed yet_ |
+| Settings launch tx | [2345c0b1…](https://preprod.cardanoscan.io/transaction/2345c0b13edf04b93373e8282845d31bfb676e1d3046b9b5a8a326a0a7595697) |
+| Pool script (NFT + LP policy) | `d61169f7bcc243d7eec0e840379a57f99ac4dd5b6e96e39492a96b78` |
+| Pool address | `addr_test1wrtpz60hhnpy84lwcr5yqdu62lue43xatdhfdcu5j25kk7qemrw3c` |
+| Order script | `61318fbad2fe01cc82335d95a173767d7ba66a12df622c8c30424d86` |
+| 10-agent panic, batch 1 (6 orders, −2.93%, cooldown) | [3b8ba338…](https://preprod.cardanoscan.io/transaction/3b8ba338baa0101d713b0ebb9094b50221b355ebc5461e270baacf15bbdaaa9c) |
+| Batch 2 after cooldown (4 orders) | [2634f8d2…](https://preprod.cardanoscan.io/transaction/2634f8d2a00b694e174a25d763e876a71c3253a82ae70cd8b15fd8516ca39162) |
+
+The CLI reaches preprod through Demeter (`DEMETER_API_KEY`) or, with no key, the public Koios API (`CHAIN_PROVIDER=koios`).
 
 ## Known limits
 

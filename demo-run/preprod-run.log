@@ -1,0 +1,22 @@
+Herd Breaker on Cardano preprod (11 Dec 2026), via the herd CLI and the public Koios API
+
+=== herd settings-init
+Settings launched (default HerdParams). tx 2345c0b13edf04b93373e8282845d31bfb676e1d3046b9b5a8a326a0a7595697
+
+=== herd pool-create 2000 800
+Minted test USDM: tx 0fa3e40f6d6ac8732215550610ba33816902c20d66870cb96c15496272ad191c
+Pool created: 2000 ADA / 800 USDM. tx 2f50acba464e7890d840287dffa7bc39ed73fe7a3777509994f293b3bf70dec6
+  pool   addr_test1wrtpz60hhnpy84lwcr5yqdu62lue43xatdhfdcu5j25kk7qemrw3c
+  orders addr_test1wpsnrra66tlqrnyzxdwetgtnwe7hhfn2zt0kytyvxppymps8q5220
+
+=== herd herd 10 5
+Funded 10 agents: tx 26908585a984da28d089f8fb668285e4ecbb8b3cff9c25eb35840cfb097fbf74
+10 agents placed sell orders in the same window.
+
+=== herd clearer 6
+Cleared 6 orders at 0.392924 USDM/ADA, pool moved -293 bps → cooldown. tx 3b8ba338baa0101d713b0ebb9094b50221b355ebc5461e270baacf15bbdaaa9c
+Waiting 38 s for the cooldown…
+Cleared 4 orders at 0.383538 USDM/ADA, pool moved -184 bps. tx 2634f8d2a00b694e174a25d763e876a71c3253a82ae70cd8b15fd8516ca39162
+
+=== herd status
+Pool: 2,049 ADA / 780.925064 USDM  spot 0.381125 USDM/ADA
