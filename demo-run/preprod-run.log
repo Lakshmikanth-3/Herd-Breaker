@@ -20,3 +20,10 @@ Cleared 4 orders at 0.383538 USDM/ADA, pool moved -184 bps. tx 2634f8d2a00b694e1
 
 === herd status
 Pool: 2,049 ADA / 780.925064 USDM  spot 0.381125 USDM/ADA
+
+=== examples/agent.ts 5 (AI agent example)
+pool price 0.381125 USDM/ADA, breaker 3% per window
+order placed: sell 5 ADA, min 1.842910 USDM. tx 89f2144bbc42721cd8ab5ea461a7b8af42783142a38ee384e172b2f8586d9fb4
+
+=== herd clearer 3
+Cleared 1 orders at 0.379059 USDM/ADA, pool moved -49 bps. tx 1644775a34372e42626be835eb1aaf025c17e27199e4093454cd877548390b51
