@@ -87,10 +87,14 @@ Live on Cardano preprod since 11 Dec 2026 (full log: `demo-run/preprod-run.log`,
 
 | Item | Preprod |
 |---|---|
+| Settings NFT policy ID (contracts-library) | `2a0e7ee4fb4ea11ea034f36a948f0a55c2da19184eb7d7a8cc10b5e1` (token `settings`) |
+| Settings script address | `addr_test1wq4qulhyld82z84qxnek49y0pf2u9kserp8t04agesgttcg6uaejq` |
+| Pool script hash = pool NFT + LP policy ID | `d61169f7bcc243d7eec0e840379a57f99ac4dd5b6e96e39492a96b78` (tokens `HB_POOL`, `HB_LP`) |
+| Pool script address | `addr_test1wrtpz60hhnpy84lwcr5yqdu62lue43xatdhfdcu5j25kk7qemrw3c` |
+| Order script hash | `61318fbad2fe01cc82335d95a173767d7ba66a12df622c8c30424d86` |
+| Order script address | `addr_test1wpsnrra66tlqrnyzxdwetgtnwe7hhfn2zt0kytyvxppymps8q5220` |
 | Settings launch tx | [2345c0b1…](https://preprod.cardanoscan.io/transaction/2345c0b13edf04b93373e8282845d31bfb676e1d3046b9b5a8a326a0a7595697) |
-| Pool script (NFT + LP policy) | `d61169f7bcc243d7eec0e840379a57f99ac4dd5b6e96e39492a96b78` |
-| Pool address | `addr_test1wrtpz60hhnpy84lwcr5yqdu62lue43xatdhfdcu5j25kk7qemrw3c` |
-| Order script | `61318fbad2fe01cc82335d95a173767d7ba66a12df622c8c30424d86` |
+| Pool creation tx | [2f50acba…](https://preprod.cardanoscan.io/transaction/2f50acba464e7890d840287dffa7bc39ed73fe7a3777509994f293b3bf70dec6) |
 | 10-agent panic, batch 1 (6 orders, −2.93%, cooldown) | [3b8ba338…](https://preprod.cardanoscan.io/transaction/3b8ba338baa0101d713b0ebb9094b50221b355ebc5461e270baacf15bbdaaa9c) |
 | Batch 2 after cooldown (4 orders) | [2634f8d2…](https://preprod.cardanoscan.io/transaction/2634f8d2a00b694e174a25d763e876a71c3253a82ae70cd8b15fd8516ca39162) |
 
