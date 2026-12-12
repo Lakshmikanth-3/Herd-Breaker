@@ -9,7 +9,7 @@ A batch-clearing pool on Cardano that stays fair when many AI trading agents rea
 | Live app | https://herd-breaker.vercel.app |
 | Pitch | [`docs/herd-breaker-pitch.pdf`](herd-breaker-pitch.pdf) |
 | Network | Cardano preprod (validators deployed 11 Dec 2026) |
-| Team | Lakshmi Kanth S, [teammates] |
+| Team | Lakshmi Kanth S (solo) |
 
 ---
 
