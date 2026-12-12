@@ -109,7 +109,7 @@ Details in the spec.
 
 ## Team
 
-_To fill in._
+Solo entry: **Lakshmi Kanth S** ([@Lakshmikanth-3](https://github.com/Lakshmikanth-3))
 
 ## Third-party code
 

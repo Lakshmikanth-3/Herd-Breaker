@@ -13,7 +13,6 @@ Everything needed to finish the submission. Deadline: **13 Dec 2026, 18:00 UTC (
 The pitch PDF is in this repo at `docs/herd-breaker-pitch.pdf`, so the project stays in the running even without the 15 Dec call.
 
 - Pitch PDF: `docs/herd-breaker-pitch.pdf`
-- Pitch deck (editable): https://claude.ai/artifact/A4mYvCF1cKzskaVX17KHAb (export as PDF or .pptx from Share › Export)
 - Live app: https://herd-breaker.vercel.app
 - Repo: https://github.com/Lakshmikanth-3/Herd-Breaker
 
@@ -80,4 +79,4 @@ Copy the transaction hashes from the output into the form (step 3) and the READM
 - Batch 1, 6 orders at one price 0.392924, pool −2.93% → cooldown: [3b8ba338ba…](https://preprod.cardanoscan.io/transaction/3b8ba338baa0101d713b0ebb9094b50221b355ebc5461e270baacf15bbdaaa9c)
 - Batch 2 after cooldown, 4 orders at 0.383538: [2634f8d2a0…](https://preprod.cardanoscan.io/transaction/2634f8d2a00b694e174a25d763e876a71c3253a82ae70cd8b15fd8516ca39162)
 
-**Team:** Lakshmi Kanth S, [teammates]
+**Team:** Lakshmi Kanth S (solo)
