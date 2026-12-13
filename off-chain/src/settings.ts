@@ -26,7 +26,7 @@ import {
   settingsTypedScript,
 } from "@contracts-library/meshjs";
 
-import { findSettingsUtxo, type HerdProvider as GiftCardProvider, type SettingsRef } from "./herd.js";
+import { findSettingsUtxo, type HerdProvider, type SettingsRef } from "./herd.js";
 import { DEFAULT_PARAMS, type Params } from "./math.js";
 
 // Version note: @contracts-library/meshjs (package.json) ships the Settings
@@ -213,9 +213,9 @@ function paymentKeyHash(address: string): string {
 export type SettingsInput = {
   /**
    * Reads chain state (UTxOs, protocol parameters, cost models) and submits.
-   * Give the wallet the same provider object (see `GiftCardProvider`).
+   * Give the wallet the same provider object (see `HerdProvider`).
    */
-  provider: GiftCardProvider;
+  provider: HerdProvider;
   /** The wallet that pays, signs, and holds the key that may change Settings. */
   wallet: TxWallet;
   /**

@@ -95,6 +95,7 @@ Property tests run each statement on 100 random inputs per run, with amounts up 
 ## Off-chain safeguards
 
 - **The clearer bot holds no special power.** The scheduled GitHub Actions clearer uses a test-only wallet stored as a repository secret. A compromised clearer can only build transactions the validator still has to accept.
+- **The MCP server holds no keys.** It reads the chain and returns unsigned transactions; it has no code that signs or submits. The owner reviews and signs in their own wallet.
 - **No secrets in the frontend.** The public site reads the chain through Koios via a same-origin proxy, with no keys.
 - **Secrets stay local.** `.env` is git-ignored; mnemonics and provider keys never leave the machine.
 

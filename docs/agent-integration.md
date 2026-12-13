@@ -50,6 +50,32 @@ minOut      = amount × worst price
 
 With today's settings (3% breaker, 0.30% fee) a seller knows it will get at least about 96.7% of the current pool price, or its order stays waiting.
 
+## MCP server
+
+[`off-chain/src/mcp.ts`](../off-chain/src/mcp.ts) is an [MCP](https://modelcontextprotocol.io) server on the live preprod pool. It needs no key and no wallet, and it never signs or submits.
+
+| Tool | What it does |
+|---|---|
+| `get_pool` | Price, reserves, breaker status, next batch time and the on-chain limits |
+| `list_orders` | Orders waiting at the pool |
+| `quote` | What an order would get in the next batch, and a safe `minOut` |
+| `simulate_herd` | Offline: N agents sell at once, normal pool against Herd Breaker |
+| `build_order` | An **unsigned** order for an address, and a link that opens it in the web app to sign |
+
+Build it once with `just build`, then add it to your MCP client (for example Claude Desktop), with the full path to your clone:
+
+```json
+{
+  "mcpServers": {
+    "herd-breaker": { "command": "node", "args": ["/path/to/Herd-Breaker/off-chain/dist/mcp.js"] }
+  }
+}
+```
+
+Then ask things like “What is the Herd Breaker pool price?”, “Simulate 20 bots selling 5,000 ADA each”, or “Prepare a 5 ADA sell order for my address”. An agent with its own signer can sign the returned CBOR; a person can open the link instead.
+
+`KOIOS_TOKEN` is optional and raises the Koios rate limit.
+
 ## Why this suits agents
 
 | Normal pool | Herd Breaker |
@@ -67,4 +93,4 @@ Clearing is permissionless and paid: each order carries `clearer_fee_lovelace` (
 npm start -- clearer 50
 ```
 
-Or use the scheduled keeper in [`.github/workflows/clearer.yml`](../.github/workflows/clearer.yml). The validator checks every batch, so a clearer can't cheat.
+Or press **Clear this batch** on the [Pool & Trade](https://herd-breaker.vercel.app/#/pool) page, or use the scheduled keeper in [`.github/workflows/clearer.yml`](../.github/workflows/clearer.yml). The validator checks every batch, so a clearer can't cheat.

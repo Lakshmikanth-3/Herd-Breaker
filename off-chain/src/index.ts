@@ -6,4 +6,5 @@
 // the "herd-breaker-off-chain/node" subpath.
 export * from "./herd.js";
 export * from "./math.js";
+export * from "./quote.js";
 export * from "./settings.js";
