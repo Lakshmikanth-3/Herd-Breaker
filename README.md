@@ -68,30 +68,9 @@ This is a simulation. It assumes other traders close half of the gap to 0.4000 e
 
 ## Architecture
 
-```mermaid
-flowchart TB
-  web["Website<br/>React + CIP-30 wallet"]
-  cli["Command line<br/>pool, herd, clearer"]
-  ai["AI agent<br/>via MCP server"]
-
-  subgraph off["Off-chain: TypeScript + MeshJS"]
-    direction LR
-    pick["1. Pick orders<br/>under the breaker"] --> price["2. Find one<br/>uniform price"] --> build["3. Build the<br/>transaction"]
-  end
-
-  subgraph chain["On Cardano: Aiken, Plutus V3"]
-    order["herd_order<br/>holds each order"]
-    pool["herd_pool<br/>checks price, payouts,<br/>breaker, cooldown"]
-    settings["Settings<br/>fee, limits, pause"]
-    order -- "Fill needs a Clear" --> pool
-    settings -. "reference input" .-> pool
-  end
-
-  web --> off
-  cli --> off
-  ai --> off
-  off -- "one Clear transaction" --> chain
-```
+<p align="center">
+  <img src="docs/assets/diagrams/architecture.png" alt="Architecture: the website, command line and AI agents use the off-chain library, which sends one Clear transaction to the herd_pool, herd_order and Settings contracts on Cardano" width="820">
+</p>
 
 The price is worked out **off-chain** and only checked **on-chain**. The person who clears a batch is never trusted: the contract rejects a wrong price, a short payout or a move above the limit.
 
@@ -105,42 +84,15 @@ The price is worked out **off-chain** and only checked **on-chain**. The person 
 
 ## How it works
 
-```mermaid
-sequenceDiagram
-  autonumber
-  actor T as Traders and bots
-  participant O as herd_order
-  actor C as Clearer (anyone)
-  participant P as herd_pool
-  participant S as Settings
-
-  T->>O: Place orders (amount, minimum, deadline)
-  C->>O: Read the waiting orders
-  C->>C: Choose a batch and one price
-  C->>P: Submit one Clear transaction
-  P->>S: Read the fee and limits
-  P->>P: Check price, payouts, reserves, 3% limit, timing
-  alt every check passes
-    P->>T: Pay every order in the batch at the same price
-    P->>C: Pay 0.3 ADA per order
-  else any check fails
-    P-->>C: Reject the whole transaction
-  end
-  Note over P: A move of 2.4% or more starts the cooldown
-```
+<p align="center">
+  <img src="docs/assets/diagrams/workflow.png" alt="Workflow: orders are placed, a clearer submits one batch, herd_pool checks it, then every order is paid at the same price or the whole transaction is rejected" width="820">
+</p>
 
 An order always has a way out:
 
-```mermaid
-stateDiagram-v2
-  [*] --> Waiting: place order
-  Waiting --> Filled: cleared in a batch
-  Waiting --> Cancelled: owner cancels at any time
-  Waiting --> Refunded: anyone refunds it after the deadline
-  Filled --> [*]
-  Cancelled --> [*]
-  Refunded --> [*]
-```
+<p align="center">
+  <img src="docs/assets/diagrams/order-lifecycle.png" alt="Order lifecycle: a waiting order is filled in a batch, cancelled by its owner, or refunded after its deadline" width="560">
+</p>
 
 ## Why Cardano
 
@@ -240,7 +192,7 @@ Herd-Breaker/
 │   ├── agent-integration.md
 │   ├── herd-breaker-pitch.pdf
 │   ├── evidence/          logs of the devnet and preprod runs
-│   └── assets/            logo, banner, screenshots, demo video
+│   └── assets/            logo, banner, diagrams, screenshots, demo video
 └── .github/workflows/     build and test, optional preprod clearer
 ```
 

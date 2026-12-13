@@ -1,0 +1,22 @@
+flowchart TB
+  web["Website<br/>React + CIP-30 wallet"]
+  cli["Command line<br/>pool, herd, clearer"]
+  ai["AI agent<br/>via MCP server"]
+
+  subgraph off["Off-chain: TypeScript + MeshJS"]
+    direction LR
+    pick["1. Pick orders<br/>under the breaker"] --> price["2. Find one<br/>uniform price"] --> build["3. Build the<br/>transaction"]
+  end
+
+  subgraph chain["On Cardano: Aiken, Plutus V3"]
+    order["herd_order<br/>holds each order"]
+    pool["herd_pool<br/>checks price, payouts,<br/>breaker, cooldown"]
+    settings["Settings<br/>fee, limits, pause"]
+    order -- "Fill needs a Clear" --> pool
+    settings -. "reference input" .-> pool
+  end
+
+  web --> off
+  cli --> off
+  ai --> off
+  off -- "one Clear transaction" --> chain

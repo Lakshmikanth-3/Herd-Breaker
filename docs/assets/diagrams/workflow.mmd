@@ -1,0 +1,21 @@
+sequenceDiagram
+  autonumber
+  actor T as Traders and bots
+  participant O as herd_order
+  actor C as Clearer (anyone)
+  participant P as herd_pool
+  participant S as Settings
+
+  T->>O: Place orders (amount, minimum, deadline)
+  C->>O: Read the waiting orders
+  Note over C: Choose a batch and one price
+  C->>P: Submit one Clear transaction
+  P->>S: Read the fee and limits
+  Note over P: Check price, payouts, reserves, 3% limit, timing
+  alt every check passes
+    P->>T: Pay every order in the batch at the same price
+    P->>C: Pay 0.3 ADA per order
+  else any check fails
+    P-->>C: Reject the whole transaction
+  end
+  Note over P: A move of 2.4% or more starts the cooldown

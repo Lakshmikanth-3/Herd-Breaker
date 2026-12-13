@@ -1,0 +1,8 @@
+stateDiagram-v2
+  [*] --> Waiting: place order
+  Waiting --> Filled: cleared in a batch
+  Waiting --> Cancelled: owner cancels at any time
+  Waiting --> Refunded: anyone refunds it after the deadline
+  Filled --> [*]
+  Cancelled --> [*]
+  Refunded --> [*]
