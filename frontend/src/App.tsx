@@ -10,7 +10,7 @@ const PoolTrade = lazy(() => import("./PoolTrade"));
 type Route = "home" | "learn" | "lab" | "pool";
 
 function routeFromHash(): Route {
-  const h = window.location.hash.replace(/^#\/?/, "");
+  const h = window.location.hash.replace(/^#\/?/, "").split("?")[0];
   return h === "learn" || h === "lab" || h === "pool" ? h : "home";
 }
 

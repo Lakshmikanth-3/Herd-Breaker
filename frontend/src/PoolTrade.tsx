@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { BlockfrostProvider, BrowserWallet, KoiosProvider } from "@meshsdk/core";
 import {
-  HerdBreaker, HerdSettingsInstance, type OrderState, type PoolDeployment,
-  type SettingsDeployment, settingsRefFor,
+  chainTime, HerdBreaker, HerdSettingsInstance, type OrderState, type Params, type PoolDeployment,
+  PRICE_DEN, quoteOrder, type SettingsDeployment, settingsRefFor, type Side,
 } from "herd-breaker-off-chain";
 import type { UTxO } from "@meshsdk/core";
 
@@ -17,7 +17,7 @@ const network = (env.VITE_CARDANO_NETWORK ?? "preprod") as "preprod" | "preview"
 
 function makeProvider() {
   if ((env.VITE_PROVIDER ?? "blockfrost") === "koios") {
-    const koios = new KoiosProvider(network === "mainnet" ? "api" : network, env.VITE_KOIOS_TOKEN);
+    const koios = new KoiosProvider(network === "mainnet" ? "api" : network, env.VITE_KOIOS_TOKEN || undefined); // an empty token is a 403
     // Koios sends no CORS allow-origin header, so browsers block direct calls.
     // VITE_KOIOS_PROXY (e.g. "/koios") routes them through this site instead:
     // vercel.json and vite.config.ts forward it to the Koios API.
@@ -36,21 +36,33 @@ const HERD_N = 10;
 
 const fmt = (x: bigint) => (Number(x) / 1e6).toLocaleString("en-US", { maximumFractionDigits: 4 });
 
+/** An order prepared elsewhere (the MCP server links here): #/pool?side=sell&amount=5&min=1.8&minutes=60 */
+function formFromHash() {
+  const q = new URLSearchParams(window.location.hash.split("?")[1] ?? "");
+  const num = (k: string, d: string) => { const v = q.get(k); return v !== null && Number(v) >= 0 && v.trim() !== "" ? v : d; };
+  return {
+    side: q.get("side") === "buy" ? "BuyA" : "SellA",
+    amount: num("amount", "10"), minOut: num("min", "0"), minutes: num("minutes", "60"),
+  };
+}
+
 export default function PoolTrade() {
   const [dep, setDep] = useState<Deployment | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [wallets, setWallets] = useState<{ id: string; name: string }[]>([]);
   const [wallet, setWallet] = useState<BrowserWallet | null>(null);
-  const [pool, setPool] = useState<{ ra: bigint; rb: bigint; nextAt: number; cooling: boolean } | null>(null);
+  const [pool, setPool] = useState<{ ra: bigint; rb: bigint; nextAt: number; cooling: boolean; ref: { num: bigint; den: bigint }; params: Params } | null>(null);
   const [orders, setOrders] = useState<(OrderState & { utxo: UTxO })[]>([]);
   const [mine, setMine] = useState<string>("");
   const [now, setNow] = useState(Date.now());
-  const [form, setForm] = useState({ side: "SellA", amount: "100", minOut: "0", minutes: "30" });
+  const [form, setForm] = useState(formFromHash);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; tx?: string } | null>(null);
+  const [cleared, setCleared] = useState("");
   const [herdAda, setHerdAda] = useState("10");
   const [batches, setBatches] = useState<{ tx: string; time: number }[]>([]);
-  const provider = makeProvider();
+  // One provider for the page: a new one per render would restart the refresh loop every time.
+  const provider = useMemo(makeProvider, []);
 
   useEffect(() => {
     fetch(env.VITE_DEPLOYMENT_JSON ?? "./deployment.preprod.json")
@@ -81,6 +93,7 @@ export default function PoolTrade() {
         ra: p.ra, rb: p.rb,
         nextAt: c.herd.nextClearAt(p.state, st.params),
         cooling: p.state.cooldownUntil > Date.now(),
+        ref: { num: p.state.pRefNum, den: p.state.pRefDen }, params: st.params,
       });
       setOrders(await c.herd.listOrders(dep.pool, st.params.clearerFeeLovelace));
       // recent transactions at the pool address: pool creation and every batch clear
@@ -111,20 +124,33 @@ export default function PoolTrade() {
     setMine(addr);
   }
 
-  async function run(label: string, f: () => Promise<{ sign(): Promise<unknown>; submit(): Promise<unknown>; txHash: string }>) {
+  async function run(label: string, f: () => Promise<{ sign(): Promise<unknown>; submit(): Promise<unknown>; txHash: string }>, next = "") {
     setBusy(true);
-    setMsg(null);
+    setMsg({ text: "Building the transaction, then your wallet asks you to sign…" });
     try {
       const built = await f();
       await built.sign();
       await built.submit();
-      setMsg({ text: `${label}. It joins the next batch; the keeper clears batches every few minutes.`, tx: built.txHash });
+      setMsg({ text: `${label}. ${next}`, tx: built.txHash });
       setTimeout(refresh, 20_000);
     } catch (e) {
       setMsg({ text: `${label} failed: ${e instanceof Error ? e.message : String(e)}` });
     } finally {
       setBusy(false);
     }
+  }
+
+  const placed = "Once it shows under Waiting orders (about a minute), anyone can clear the batch, including you.";
+
+  /** Clearing is permissionless: build the next batch here and let the contract check it. */
+  async function clearBatch() {
+    const cl = client();
+    if (!cl || !dep) throw new Error("not connected");
+    const st = await cl.settings.fetch();
+    const res = await cl.herd.buildClear(dep.pool, st.utxo, st.state.params, await chainTime(provider!));
+    if (!res) throw new Error("nothing can clear now: no live order fits the breaker and its minimum");
+    setCleared(`${res.batch.included.length} order${res.batch.included.length === 1 ? "" : "s"} at one price, ${(Number(res.batch.num) / Number(PRICE_DEN)).toFixed(6)} USDM/ADA. Pool moved ${(res.batch.moveBps / 100).toFixed(2)}%${res.batch.capped ? ", so a cooldown starts" : ""}.`);
+    return res.built;
   }
 
   if (!provider) {
@@ -140,6 +166,13 @@ export default function PoolTrade() {
   const spot = pool ? Number(pool.rb) / Number(pool.ra) : 0;
   const wait = pool ? Math.max(0, Math.ceil((pool.nextAt - now) / 1000)) : 0;
   const c = client();
+  // A batch is valid for about two minutes, so an order this close to its deadline can no longer join one.
+  const live = orders.filter((o) => o.deadline > now + 130_000);
+  const amountNum = Number(form.amount);
+  const quote = pool && amountNum > 0 && amountNum < 1e9
+    ? quoteOrder({ ra: pool.ra, rb: pool.rb }, pool.ref, orders, { side: form.side as Side, amountIn: BigInt(Math.round(amountNum * 1e6)) }, pool.params, now)
+    : null;
+  const outToken = form.side === "SellA" ? "USDM" : "ADA";
 
   return (
     <>
@@ -190,8 +223,17 @@ export default function PoolTrade() {
                 amountIn: BigInt(Math.round(Number(form.amount) * 1e6)),
                 minOut: BigInt(Math.round(Number(form.minOut) * 1e6)),
                 deadline: Date.now() + Number(form.minutes) * 60_000,
-              }))}>Place order</button>
+              }, pool?.params.clearerFeeLovelace), placed)}>Place order</button>
             </div>
+            {quote && (
+              <p className="note" style={{ marginTop: 10 }}>
+                {quote.expectedOut !== null
+                  ? <>Next batch estimate: about {fmt(quote.expectedOut)} {outToken}. </>
+                  : <>This order doesn’t fit the next batch under the breaker, so it would wait. </>}
+                Lowest the breaker allows in one window: {fmt(quote.worstCaseOut)} {outToken}.{" "}
+                <button className="btn secondary" onClick={() => setForm({ ...form, minOut: (Number(quote.worstCaseOut) / 1e6).toString() })}>Use as minimum</button>
+              </p>
+            )}
           </>
         )}
         {wallet && c && dep && (
@@ -210,8 +252,8 @@ export default function PoolTrade() {
                   minOut: 1n,
                   deadline: now0 + 60 * 60_000,
                   submittedAt: now0 + i,
-                })));
-              })}>Release the herd</button>
+                })), pool?.params.clearerFeeLovelace);
+              }, placed)}>Release the herd</button>
             </div>
           </div>
         )}
@@ -219,18 +261,28 @@ export default function PoolTrade() {
       </div>
 
       <div className="card">
-        <h2>Waiting orders ({orders.length})</h2>
+        <h2>Waiting orders ({live.length})</h2>
+        {live.length > 0 && (
+          <div className="controls" style={{ marginBottom: 12 }}>
+            <button className="btn" disabled={busy || !wallet || wait > 0} onClick={() => run("Batch sent", clearBatch)}>Clear this batch</button>
+            <span className="note">{!wallet ? "Connect a wallet above to clear it." : wait > 0 ? `Opens in ${wait} s (${pool?.cooling ? "cooldown" : "window"}).` : `Anyone can clear. You earn ${pool ? fmt(pool.params.clearerFeeLovelace) : "0.3"} ADA per order, minus the network fee.`}</span>
+          </div>
+        )}
+        {cleared && <p className="note">Last batch you built: {cleared}</p>}
         <table>
           <thead><tr><th>Side</th><th>Amount</th><th>Min out</th><th>Deadline</th><th></th></tr></thead>
           <tbody>
-            {orders.sort((a, b) => a.submittedAt - b.submittedAt).map((o) => (
+            {[...orders].sort((a, b) => a.submittedAt - b.submittedAt).map((o) => (
               <tr key={o.utxo.input.txHash + o.utxo.input.outputIndex}>
                 <td>{o.side === "SellA" ? "Sell ADA" : "Buy ADA"}</td>
                 <td>{fmt(o.amountIn)}</td>
                 <td>{fmt(o.minOut)}</td>
-                <td>{new Date(o.deadline).toLocaleTimeString()}</td>
+                <td>{o.deadline < now ? "Expired" : new Date(o.deadline).toLocaleTimeString()}</td>
                 <td>{o.ownerAddr === mine && c && dep && (
                   <button className="btn secondary" disabled={busy} onClick={() => run("Cancelled", () => c.herd.cancelOrder(dep.pool, o))}>Cancel</button>
+                )}
+                {o.ownerAddr !== mine && wallet && c && dep && o.deadline + 60_000 < now && (
+                  <button className="btn secondary" disabled={busy} onClick={() => run("Refund sent to the owner", async () => c.herd.expireOrder(dep.pool, o, await chainTime(provider)))}>Refund owner</button>
                 )}</td>
               </tr>
             ))}
