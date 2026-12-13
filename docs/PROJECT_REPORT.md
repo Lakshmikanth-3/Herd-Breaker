@@ -7,7 +7,7 @@ A batch-clearing pool on Cardano that stays fair when many AI trading agents rea
 | Event | Cardano DevX Hackathon, 10–15 Dec 2026 |
 | Repository | https://github.com/Lakshmikanth-3/Herd-Breaker |
 | Live app | https://herd-breaker.vercel.app |
-| Demo video | [`docs/assets/demo.mp4`](assets/demo.mp4) |
+| Demo video | [Watch (3 min)](https://cdn.jsdelivr.net/gh/Lakshmikanth-3/Herd-Breaker@main/docs/assets/demo.mp4) |
 | Pitch | [`docs/herd-breaker-pitch.pdf`](herd-breaker-pitch.pdf) |
 | Network | Cardano preprod (validators deployed 11 Dec 2026) |
 | Team | Lakshmi Kanth S (solo) |

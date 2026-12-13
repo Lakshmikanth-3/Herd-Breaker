@@ -13,7 +13,7 @@
 
 <p align="center">
   <b><a href="https://herd-breaker.vercel.app">Live app</a></b> ·
-  <b><a href="docs/assets/demo.mp4">Demo video (3 min)</a></b> ·
+  <b><a href="https://cdn.jsdelivr.net/gh/Lakshmikanth-3/Herd-Breaker@main/docs/assets/demo.mp4">Demo video (3 min)</a></b> ·
   <a href="docs/herd-breaker-pitch.pdf">Pitch</a> ·
   <a href="docs/PROJECT_REPORT.md">Project report</a> ·
   <a href="docs/SECURITY.md">Threat model</a> ·
@@ -25,9 +25,9 @@
 ## Demo
 
 <p align="center">
-  <a href="docs/assets/demo.mp4"><img src="docs/assets/live-demo.gif" alt="A live run on Cardano preprod: ten orders are placed, one batch is cleared, and both transactions are opened in a block explorer" width="820"></a>
+  <a href="https://cdn.jsdelivr.net/gh/Lakshmikanth-3/Herd-Breaker@main/docs/assets/demo.mp4"><img src="docs/assets/live-demo.gif" alt="A live run on Cardano preprod: ten orders are placed, one batch is cleared, and both transactions are opened in a block explorer" width="820"></a>
   <br>
-  <b><a href="docs/assets/demo.mp4">▶ Watch the full 3-minute demo</a></b>
+  <b><a href="https://cdn.jsdelivr.net/gh/Lakshmikanth-3/Herd-Breaker@main/docs/assets/demo.mp4">▶ Watch the full 3-minute demo</a></b>
 </p>
 
 The clip is a real run on Cardano preprod from 13 December 2026, signed by an automated test wallet, with the waiting time cut. Both transactions are public:
@@ -69,33 +69,28 @@ This is a simulation. It assumes other traders close half of the gap to 0.4000 e
 ## Architecture
 
 ```mermaid
-flowchart LR
-  subgraph clients["Who uses it"]
-    web["Website<br/>React, any CIP-30 wallet"]
-    cli["Command line<br/>pool, herd, clearer"]
-    ai["AI agent<br/>through the MCP server"]
+flowchart TB
+  web["Website<br/>React + CIP-30 wallet"]
+  cli["Command line<br/>pool, herd, clearer"]
+  ai["AI agent<br/>via MCP server"]
+
+  subgraph off["Off-chain: TypeScript + MeshJS"]
+    direction LR
+    pick["1. Pick orders<br/>under the breaker"] --> price["2. Find one<br/>uniform price"] --> build["3. Build the<br/>transaction"]
   end
 
-  subgraph off["Off-chain library · TypeScript + MeshJS"]
-    pick["Pick the orders<br/>that fit under the breaker"]
-    price["Find the one<br/>uniform price"]
-    build["Build the<br/>transaction"]
-    pick --> price --> build
+  subgraph chain["On Cardano: Aiken, Plutus V3"]
+    order["herd_order<br/>holds each order"]
+    pool["herd_pool<br/>checks price, payouts,<br/>breaker, cooldown"]
+    settings["Settings<br/>fee, limits, pause"]
+    order -- "Fill needs a Clear" --> pool
+    settings -. "reference input" .-> pool
   end
 
-  subgraph chain["On Cardano · Aiken, Plutus V3"]
-    pool["herd_pool validator<br/>price, payouts, reserves,<br/>breaker, window, cooldown"]
-    order["herd_order validator<br/>holds each order:<br/>fill, cancel or refund"]
-    settings["Settings (contracts-library)<br/>fee, limits, pause switch"]
-  end
-
-  web --> pick
-  cli --> pick
-  ai --> pick
-  build -- "Clear transaction" --> pool
-  build -- "spends the orders" --> order
-  order -. "Fill only with a pool Clear" .-> pool
-  settings -. "reference input" .-> pool
+  web --> off
+  cli --> off
+  ai --> off
+  off -- "one Clear transaction" --> chain
 ```
 
 The price is worked out **off-chain** and only checked **on-chain**. The person who clears a batch is never trusted: the contract rejects a wrong price, a short payout or a move above the limit.
@@ -168,11 +163,20 @@ stateDiagram-v2
 
 ## Screenshots
 
-| | |
-|---|---|
-| **Home**<br><img src="docs/assets/screenshots/home.jpg" alt="Home page with the headline Trading that stays calm when the bots panic"> | **Same herd, two pools**<br><img src="docs/assets/screenshots/same-herd-two-pools.jpg" alt="A normal pool and Herd Breaker side by side during the same panic"> |
-| **Herd Lab**<br><img src="docs/assets/screenshots/herd-lab.jpg" alt="Herd Lab simulator with sliders and charts"> | **Pool & Trade**<br><img src="docs/assets/screenshots/pool-and-trade.jpg" alt="Live pool page with reserves, price, breaker status and transactions"> |
-| **Clearing a batch**<br><img src="docs/assets/screenshots/live-run-clear.jpg" alt="The site after clearing three orders at one price"> | **The same payouts in a block explorer**<br><img src="docs/assets/screenshots/live-run-explorer-payouts.jpg" alt="Block explorer showing three equal payouts of 3.25 USDM"> |
+<table>
+  <tr>
+    <td width="50%"><b>Home</b><br><img src="docs/assets/screenshots/home.jpg" alt="Home page with the headline Trading that stays calm when the bots panic"></td>
+    <td width="50%"><b>Same herd, two pools</b><br><img src="docs/assets/screenshots/same-herd-two-pools.jpg" alt="A normal pool and Herd Breaker side by side during the same panic"></td>
+  </tr>
+  <tr>
+    <td width="50%"><b>Herd Lab</b><br><img src="docs/assets/screenshots/herd-lab.jpg" alt="Herd Lab simulator with sliders and charts"></td>
+    <td width="50%"><b>Pool &amp; Trade</b><br><img src="docs/assets/screenshots/pool-and-trade.jpg" alt="Live pool page with reserves, price, breaker status and transactions"></td>
+  </tr>
+  <tr>
+    <td width="50%"><b>Clearing a batch</b><br><img src="docs/assets/screenshots/live-run-clear.jpg" alt="The site after clearing three orders at one price"></td>
+    <td width="50%"><b>The same payouts in a block explorer</b><br><img src="docs/assets/screenshots/live-run-explorer-payouts.jpg" alt="Block explorer showing three equal payouts of 3.25 USDM"></td>
+  </tr>
+</table>
 
 The last two are frames from the demo video.
 
