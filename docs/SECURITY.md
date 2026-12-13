@@ -99,10 +99,17 @@ Property tests run each statement on 100 random inputs per run, with amounts up 
 - **No secrets in the frontend.** The public site reads the chain through Koios via a same-origin proxy, with no keys.
 - **Secrets stay local.** `.env` is git-ignored; mnemonics and provider keys never leave the machine.
 
+## Open findings from our own review (13 Dec 2026)
+
+| Finding | Severity | Planned fix |
+|---|---|---|
+| **Batches can be chained by back-dating.** A clear records the *start* of its validity range as `last_clear`, and that start may be up to 180 s in the past. After a quiet period, several clears can land at almost the same moment, so the pool can move by more than one window's limit. Each order's `min_out` still holds. | High | Record the *end* of the range instead |
+| **Settings values are not bounded on-chain.** A stolen Settings key could set a negative fee or a very large clearer fee and take funds. | High, needs the admin key | Hard limits in the validator |
+
 ## Known limits and residual risks
 
 - **No external audit yet.** contracts-library is pre-release (v0.x) and unaudited, as its authors state.
-- **Settings authority is a single key on preprod.** It can change parameters (including pausing) but cannot take funds. For mainnet it should be a multisig with a time-lock (`applyDelay`).
+- **Settings authority is a single key on preprod.** It can change every parameter, and the contract sets no limits on them (see open findings). For mainnet it should be a multisig with a time-lock (`applyDelay`).
 - **Arbitrage is assumed, not enforced.** The cooldown gives arbitrageurs time to refill the pool, but the protocol can't force them to.
 - **Batch size limits.** About 15–20 orders fit in one transaction; a larger herd takes more windows.
 - **Clearer liveness.** If no clearer runs, orders wait; owners can still cancel or let them expire for a refund.
