@@ -66,9 +66,11 @@ Copy the transaction hashes from the output into the form (step 3) and the READM
 
 **Results (simulation, 10 agents × 5,000 ADA, 1M ADA / 400k USDM pool):** worst price 0.3922 vs 0.3635 in a normal pool; max drop 3% per window vs 9.3% in one block; one price per window vs ten.
 
+**For AI agents:** an MCP server lets an assistant read the live pool, quote, simulate a herd, and prepare an unsigned order. It holds no keys (docs/agent-integration.md).
+
 **Tech:** Aiken (Plutus V3), contracts-library Settings, MeshJS 2, React + three.js frontend, Yaci DevKit devnet.
 
-**Testing:** 954 on-chain checks (54 example tests + 9 property tests × 100 random cases), 24 off-chain unit tests, 4/4 end-to-end tests on a devnet. Threat model: docs/SECURITY.md.
+**Testing:** 954 on-chain checks (54 example tests + 9 property tests × 100 random cases), 32 off-chain unit tests, 4/4 end-to-end tests on a devnet. Threat model: docs/SECURITY.md.
 
 **Devnet run (CLI, 11 Dec 2026):** 10 agents sold 10 ADA each in one window; one transaction cleared all 10 at 0.394902 USDM/ADA, pool moved -1.95% (cap 3%). Full log: `demo-run/devnet-run.log`.
 

@@ -43,12 +43,20 @@ The Herd Breaker numbers assume arbitrage closes half the gap to 0.40 every
 sequential pool**: batching spreads the loss evenly, and the gain comes from
 slowing down. The Herd Lab lets you set that assumption to zero.
 
+## Try it on preprod
+
+1. Set a Cardano wallet (Eternl, Lace, …) to **Preprod** and get test ADA from the [faucet](https://docs.cardano.org/cardano-testnets/tools/faucet).
+2. Open [Pool & Trade](https://herd-breaker.vercel.app/#/pool), connect, and place an order, or press **Release the herd** for ten sells at once.
+3. When they show under Waiting orders, press **Clear this batch**. Clearing needs no permission: the contract checks the batch, and you earn 0.3 ADA per order.
+
+Or ask an AI assistant: the [MCP server](docs/agent-integration.md#mcp-server) lets one read the live pool, quote, simulate a herd, and prepare an order that only you can sign.
+
 ## Layout
 
 | Dir | What |
 |---|---|
 | `on-chain/` | Aiken: `herd_pool` (pool + NFT/LP policy), `herd_order`, `lib/hb/clearing.ak` (verifier math), tests |
-| `off-chain/` | MeshJS: `math.ts` (solver, batch selection, simulator), `herd.ts` (transactions), `settings.ts`, CLI |
+| `off-chain/` | MeshJS: `math.ts` (solver, batch selection, simulator), `herd.ts` (transactions), `settings.ts`, CLI, MCP server (`mcp.ts`) |
 | `frontend/` | Vite + React: Herd Lab (offline simulator) and Pool & Trade (CIP-30 wallet) |
 | `devnet/` | Yaci DevKit throwaway devnet for the end-to-end test |
 | `spec/` | Protocol specification |
@@ -78,7 +86,7 @@ own Blockfrost or Koios key, and the `deployment.<network>.json` that
 ## Tests
 
 - **On-chain:** 954 checks: 54 example tests plus 9 property tests (`on-chain/lib/hb/properties.ak`, 100 random cases each) for rounding, order splitting, the constant-product bound and the breaker. The example tests cover the clearing math, valid batches (sells, buys, mixed), and attacks: underpayment by one unit, wrong address, missing tag, skimmed price, `k` decrease, breaker, window, cooldown, back-dated validity, deadline, batch size, pause, cooldown not recorded, reserves taken, junk tokens, unparseable order input, missing NFT, order Fill without Clear, a pool naming another order script, cancel/expire, create and LP paths.
-- **Off-chain:** 24 vitest tests, including 200 random batches checked against the TypeScript mirror of the on-chain verifier, and owner address round-trips.
+- **Off-chain:** 32 vitest tests, including 200 random batches checked against the TypeScript mirror of the on-chain verifier, owner address round-trips, and the MCP server (offline, through a real MCP client).
 - **Devnet end-to-end:** `off-chain/src/e2e.integration.test.ts` covers 10 sellers in one batch, a capped batch with the cooldown enforced on-chain, cancel, expire, and LP. It runs under `just test` when Yaci DevKit is available (Linux / macOS); all 4 pass on a Yaci devnet. Measured: a 15-order Clear uses 7.7M mem / 3.2B steps and is 11.5 KB.
 
 ## Deployment
@@ -97,6 +105,8 @@ Live on Cardano preprod since 11 Dec 2026 (full log: `demo-run/preprod-run.log`,
 | Pool creation tx | [2f50acba…](https://preprod.cardanoscan.io/transaction/2f50acba464e7890d840287dffa7bc39ed73fe7a3777509994f293b3bf70dec6) |
 | 10-agent panic, batch 1 (6 orders, −2.93%, cooldown) | [3b8ba338…](https://preprod.cardanoscan.io/transaction/3b8ba338baa0101d713b0ebb9094b50221b355ebc5461e270baacf15bbdaaa9c) |
 | Batch 2 after cooldown (4 orders) | [2634f8d2…](https://preprod.cardanoscan.io/transaction/2634f8d2a00b694e174a25d763e876a71c3253a82ae70cd8b15fd8516ca39162) |
+| 10 sells placed from the web app (13 Dec, test wallet) | [a8cb56c6…](https://preprod.cardanoscan.io/transaction/a8cb56c67b407c6a6c951ccb0c5efd5f5e2c5af3f8eb5a925a4aa291b72f6b4f) |
+| Batch built and cleared in the browser (3 orders, −2.85%, cooldown) | [72773ade…](https://preprod.cardanoscan.io/transaction/72773ade55752911d16d08aa5076974ab3b5ae83d661b53217889f53721d4589) |
 
 The CLI reaches preprod through Demeter (`DEMETER_API_KEY`) or, with no key, the public Koios API (`CHAIN_PROVIDER=koios`).
 
@@ -116,4 +126,9 @@ Solo entry: **Lakshmi Kanth S** ([@Lakshmikanth-3](https://github.com/Lakshmikan
 - Scaffold: [`cardano-init`](https://github.com/input-output-hk/cardano-init) 0.6.1 (first commit, untouched).
 - [`aiken-lang/stdlib`](https://github.com/aiken-lang/stdlib) v4.0.0; [`contracts-library-aiken`](https://github.com/input-output-hk/contracts-library) v0.1.0 (Settings reader).
 - [`@meshsdk/core`](https://meshjs.dev) 2.0.1; [`@contracts-library/meshjs`](https://www.npmjs.com/package/@contracts-library/meshjs) 0.2.0 (Settings validator and transactions).
+- [`@modelcontextprotocol/sdk`](https://github.com/modelcontextprotocol/typescript-sdk) and `zod` (MCP server).
 - React, Vite; chart colors from a validated colorblind-safe palette.
+
+## License
+
+[Apache-2.0](LICENSE)
