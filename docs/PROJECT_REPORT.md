@@ -7,6 +7,7 @@ A batch-clearing pool on Cardano that stays fair when many AI trading agents rea
 | Event | Cardano DevX Hackathon, 10–15 Dec 2026 |
 | Repository | https://github.com/Lakshmikanth-3/Herd-Breaker |
 | Live app | https://herd-breaker.vercel.app |
+| Demo video | [`docs/assets/demo.mp4`](assets/demo.mp4) |
 | Pitch | [`docs/herd-breaker-pitch.pdf`](herd-breaker-pitch.pdf) |
 | Network | Cardano preprod (validators deployed 11 Dec 2026) |
 | Team | Lakshmi Kanth S (solo) |
@@ -49,8 +50,8 @@ herd-breaker/
 ├── devnet/       Yaci DevKit local chain for end-to-end tests
 ├── frontend/     React + three.js: landing, How it works, Herd Lab, Pool & Trade
 ├── spec/         Protocol specification (Markdown)
-├── demo-run/     Logs of the devnet and preprod runs
-└── docs/         Pitch PDF and this report
+├── blueprint/    CIP-57 blueprint built from the contracts
+└── docs/         This report, threat model, pitch, run logs (evidence/), images and video (assets/)
 ```
 
 | Layer | Technology |
@@ -154,7 +155,7 @@ The 3D chunk loads only on the landing and How-it-works pages, and the wallet ch
 | Batch 3 | 3 orders at one price, 0.374877; pool −2.86% → cooldown | [431094a5…](https://preprod.cardanoscan.io/transaction/431094a56aeb1c8624468434261df9d9890cdef7a65e18f43350e3ff5c45dca2) |
 | Batch 4 | 2 orders at one price, 0.365780; pool −1.99% | [0c75a663…](https://preprod.cardanoscan.io/transaction/0c75a66371ef25b8ed85567f895f839eee06a18a4deb56c9f404455e1b8d8879) |
 
-The full log is in [`demo-run/preprod-run-v2.log`](../demo-run/preprod-run-v2.log). The first pool (11 Dec, [`demo-run/preprod-run.log`](../demo-run/preprod-run.log)) is retired: it had the two weaknesses described in [SECURITY.md](SECURITY.md#findings-from-our-own-review-fixed).
+The full log is in [`evidence/preprod-run-v2.log`](evidence/preprod-run-v2.log). The first pool (11 Dec, [`evidence/preprod-run.log`](evidence/preprod-run.log)) is retired: it had the two weaknesses described in [SECURITY.md](SECURITY.md#findings-from-our-own-review-fixed).
 
 This run shows all three rules on a public chain: one price per batch, the breaker stopping each batch under 3%, and the contract enforcing the wait between batches.
 
@@ -194,7 +195,7 @@ This run shows all three rules on a public chain: one price per batch, the break
 | 10 orders | ≈ 5.0M | ≈ 2.0B | ≈ 10.5 KB |
 | 15 orders | ≈ 7.7M | ≈ 3.2B | ≈ 11.5 KB |
 
-A separate devnet run of the CLI is in [`demo-run/devnet-run.log`](../demo-run/devnet-run.log): 10 agents cleared in one transaction at 0.394902, a −1.95% move.
+A separate devnet run of the CLI is in [`evidence/devnet-run.log`](evidence/devnet-run.log): 10 agents cleared in one transaction at 0.394902, a −1.95% move.
 
 ---
 
@@ -264,7 +265,7 @@ Who pays: AI-agent operators, who get fair fills in a panic, and liquidity provi
 - **Slower fills.** Settlement takes a few windows instead of one block. This is the cost of fairness.
 - **Batch size.** Batches are limited by transaction size and execution units; about 15–20 orders per transaction were measured.
 - **One pair.** Each pool is a single trading pair.
-- **Wallet trading not yet tested by us.** The Pool & Trade page reads live preprod data; placing an order from a browser wallet (Eternl, Lace) still needs a manual test.
+- **Wallets.** Placing orders and clearing a batch from the website were tested on preprod with an automated CIP-30 test wallet. Eternl and Lace still need a manual test.
 - **Windows.** `just test` stops at the devnet stage on Windows, because Yaci DevKit's CLI supports only Linux and macOS. It passes there and under WSL.
 - **Next:** an open clearer bot, more trading pairs, the protocol fee share, an external audit, then mainnet.
 
@@ -297,5 +298,5 @@ Everything else (the validators, clearing maths, solver, simulator, CLI, tests a
 | Validators on preprod; addresses and policy IDs in the README | Yes |
 | Frontend: one command, `.env.example`, external provider key | `just frontend`; Blockfrost or Koios |
 | Pitch with profitability, as a PDF in the repo | `docs/herd-breaker-pitch.pdf` |
-| Team members and overview in the README | Overview: yes. Team members: [to add] |
+| Team members and overview in the README | Yes |
 | Kickoff and final forms | Done by the team on the hackathon site |

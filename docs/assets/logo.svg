@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="Herd Breaker logo">
+  <rect width="120" height="120" rx="28" fill="#0d0d10"/>
+  <g stroke="#c8c3ff" stroke-width="7" stroke-linecap="round">
+    <path d="M60 46V20M60 74v26M46 60H20M74 60h26"/>
+    <path d="M49 49l-8-8M71 49l8-8M49 71l-8 8M71 71l8 8" opacity=".55"/>
+  </g>
+  <circle cx="60" cy="60" r="6.5" fill="#ff7a36"/>
+</svg>
