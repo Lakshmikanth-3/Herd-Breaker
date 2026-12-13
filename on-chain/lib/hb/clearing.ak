@@ -90,7 +90,11 @@ pub fn move_within(
   limit_bps: Int,
 ) -> Bool {
   let diff = rb_new * ref_den - ref_num * ra_new
-  let abs = if diff < 0 { -diff } else { diff }
+  let abs = if diff < 0 {
+    -diff
+  } else {
+    diff
+  }
   abs * 10_000 <= limit_bps * ref_num * ra_new
 }
 

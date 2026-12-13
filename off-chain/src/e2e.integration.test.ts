@@ -78,7 +78,7 @@ describe.skipIf(!canRun)("Herd Breaker on a Yaci devnet", () => {
     const launched = await launchSettings({ provider, wallet, network, params: PARAMS });
     await send(launched.built, provider, address);
     settings = new HerdSettingsInstance({ provider, wallet, network, deployment: launched.deployment });
-    herd = new HerdBreaker({ provider, network, wallet, networkId: 0 });
+    herd = new HerdBreaker({ provider, network, wallet, networkId: 0, clearTtlMs: 20_000 });
 
     const usdm = await herd.mintTestToken("USDM", 1_000_000n * UNIT);
     await send(usdm.built, provider, address);
@@ -118,14 +118,14 @@ describe.skipIf(!canRun)("Herd Breaker on a Yaci devnet", () => {
     expect(first.batch.included.length).toBeLessThan(20);
     expect(first.batch.capped).toBe(true);
     const p = await herd.readPool(pool);
-    expect(p.state.cooldownUntil).toBe(first.lo + PARAMS.cooldownMs);
+    expect(p.state.cooldownUntil).toBe(first.hi + PARAMS.cooldownMs);
 
     // A clear during the cooldown: past the window but before cooldown_until.
     // The batch is selectable off-chain, but the validator rejects it when the
     // builder evaluates the scripts.
-    await waitUntil(provider, first.lo + PARAMS.windowMs + 1000);
+    await waitUntil(provider, first.hi + PARAMS.windowMs + 1000);
     const at = await chainTime(provider);
-    expect(at).toBeLessThan(first.lo + PARAMS.cooldownMs);
+    expect(at).toBeLessThan(first.hi + PARAMS.cooldownMs);
     let error: unknown = null;
     try {
       await herd.buildClear(pool, await settingsUtxo(), PARAMS, at, undefined, true);
@@ -136,7 +136,7 @@ describe.skipIf(!canRun)("Herd Breaker on a Yaci devnet", () => {
     expect((error as TxBuildError).code).toBe("EVALUATION_FAILED");
 
     const second = await clearNow(); // waits out the cooldown
-    expect(second.lo).toBeGreaterThanOrEqual(first.lo + PARAMS.cooldownMs);
+    expect(second.lo).toBeGreaterThanOrEqual(first.hi + PARAMS.cooldownMs);
     expect(second.batch.included.length).toBeGreaterThan(0);
   }, 900_000);
 

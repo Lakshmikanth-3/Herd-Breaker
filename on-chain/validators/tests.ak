@@ -5,13 +5,7 @@ use aiken/interval.{Finite, Interval, IntervalBound}
 use cardano/address.{Address}
 use cardano/assets.{Assets, add, from_asset, from_lovelace, zero}
 use cardano/transaction.{
-  InlineDatum, Input, NoDatum, Output, Spend, Transaction,
-  placeholder,
-}
-use helpers.{
-  alice, alice_addr, bob, bob_addr, default_params, order_addr, order_hash, oref,
-  pool_addr, pool_hash, settings_input, test_settings_policy,
-  test_settings_token_name, usdm_policy,
+  InlineDatum, Input, NoDatum, Output, Spend, Transaction, placeholder,
 }
 use hb/clearing.{cpmm_ok, move_within, pay_buy, pay_sell}
 use hb/types.{
@@ -19,9 +13,14 @@ use hb/types.{
   OrderRedeemer, PoolDatum, PoolRedeemer, SellA, Side, Withdraw, lp_token_name,
   pool_nft_name,
 }
+use helpers.{
+  alice, alice_addr, bob, bob_addr, default_params, order_addr, order_hash, oref,
+  pool_addr, pool_hash, settings_input, test_settings_policy,
+  test_settings_token_name, usdm_policy,
+}
 use herd_order
 use herd_pool
-use protocol_settings.{HerdParams}
+use protocol_settings.{HerdParams, within_limits}
 
 const ra0 = 1_000_000_000_000
 
@@ -32,6 +31,9 @@ const den = 1_000_000_000_000
 const lo0 = 1_000_000
 
 const fee = 300_000
+
+/// Length of a batch's validity range in these tests.
+const ttl = 60_000
 
 const usdm = "USDM"
 
@@ -104,8 +106,7 @@ fn order_datum(o: Ord) -> OrderDatum {
 fn order_value(o: Ord) -> Assets {
   when o.side is {
     SellA -> from_lovelace(o.amount + 2_000_000 + fee)
-    BuyA ->
-      from_lovelace(2_000_000 + fee) |> add(usdm_policy, usdm, o.amount)
+    BuyA -> from_lovelace(2_000_000 + fee) |> add(usdm_policy, usdm, o.amount)
   }
 }
 
@@ -131,11 +132,10 @@ fn payout(o: Ord, num: Int) -> Int {
 fn payout_output(i: Int, o: Ord, num: Int) -> Output {
   let ref: Data = oref(1, i)
   let p = payout(o, num)
-  let v =
-    when o.side is {
-      SellA -> from_lovelace(2_000_000) |> add(usdm_policy, usdm, p)
-      BuyA -> from_lovelace(2_000_000 + p)
-    }
+  let v = when o.side is {
+    SellA -> from_lovelace(2_000_000) |> add(usdm_policy, usdm, p)
+    BuyA -> from_lovelace(2_000_000 + p)
+  }
   Output {
     address: o.owner_addr,
     value: v,
@@ -193,7 +193,12 @@ fn do_solve(orders: List<Ord>, lo: Int, hi: Int, iters: Int) -> Int {
   }
 }
 
-fn new_pool_datum(d: PoolDatum, orders: List<Ord>, num: Int, lo: Int) -> PoolDatum {
+fn new_pool_datum(
+  d: PoolDatum,
+  orders: List<Ord>,
+  num: Int,
+  lo: Int,
+) -> PoolDatum {
   let (x, y, pa, pb) = totals(orders, num)
   let ra2 = ra0 + x - pa
   let rb2 = rb0 + y - pb
@@ -202,9 +207,9 @@ fn new_pool_datum(d: PoolDatum, orders: List<Ord>, num: Int, lo: Int) -> PoolDat
     ..d,
     p_ref_num: rb2,
     p_ref_den: ra2,
-    last_clear: lo,
+    last_clear: lo + ttl,
     cooldown_until: if capped {
-      lo + 120_000
+      lo + ttl + 120_000
     } else {
       0
     },
@@ -226,13 +231,12 @@ fn clear_tx(
   params: HerdParams,
 ) -> Transaction {
   let (x, y, pa, pb) = totals(orders, num)
-  let pool_out =
-    Output {
-      address: pool_addr(),
-      value: pool_value(ra0 + x - pa, rb0 + y - pb),
-      datum: InlineDatum(new_pool_datum(d, orders, num, lo)),
-      reference_script: None,
-    }
+  let pool_out = Output {
+    address: pool_addr(),
+    value: pool_value(ra0 + x - pa, rb0 + y - pb),
+    datum: InlineDatum(new_pool_datum(d, orders, num, lo)),
+    reference_script: None,
+  }
   let indexed = list.indexed_map(orders, fn(i, o) { (i, o) })
   let redeemer: Data = Clear { p_num: num, p_den: den }
   Transaction {
@@ -246,7 +250,7 @@ fn clear_tx(
       pool_out,
       ..list.map(indexed, fn((i, o)) { payout_output(i, o, num) })
     ],
-    validity_range: validity(lo, lo + 60_000),
+    validity_range: validity(lo, lo + ttl),
     redeemers: [Pair(Spend(oref(0, 0)), redeemer)],
   }
 }
@@ -263,7 +267,12 @@ fn run_pool(d: PoolDatum, r: PoolRedeemer, tx: Transaction) -> Bool {
   )
 }
 
-fn run_clear(d: PoolDatum, _orders: List<Ord>, num: Int, tx: Transaction) -> Bool {
+fn run_clear(
+  d: PoolDatum,
+  _orders: List<Ord>,
+  num: Int,
+  tx: Transaction,
+) -> Bool {
   run_pool(d, Clear { p_num: num, p_den: den }, tx)
 }
 
@@ -281,8 +290,7 @@ test clear_three_sellers_same_price() {
 }
 
 test clear_mixed_buys_and_sells() {
-  let orders =
-    [sell(5_000_000_000), buy(1_000_000_000), sell(2_000_000_000)]
+  let orders = [sell(5_000_000_000), buy(1_000_000_000), sell(2_000_000_000)]
   let num = solve(orders)
   let d = pool_datum()
   run_clear(d, orders, num, clear_tx(d, orders, num, lo0, default_params()))
@@ -299,7 +307,7 @@ test clear_sets_cooldown_when_near_cap() {
   // 3 × 5,000 ADA moves spot ≈ 2.96% ≥ 2.4% trigger → cooldown recorded
   let orders = herd(3)
   let num = solve(orders)
-  new_pool_datum(pool_datum(), orders, num, lo0).cooldown_until == lo0 + 120_000
+  new_pool_datum(pool_datum(), orders, num, lo0).cooldown_until == lo0 + ttl + 120_000
 }
 
 // ------------------------------------------------------------- clear: attacks
@@ -310,9 +318,13 @@ test fail_underpaid_by_one() fail {
   let d = pool_datum()
   let tx = clear_tx(d, orders, num, lo0, default_params())
   expect [pool_out, first, ..rest] = tx.outputs
-  let short =
-    Output { ..first, value: add(first.value, usdm_policy, usdm, -1) }
-  run_clear(d, orders, num, Transaction { ..tx, outputs: [pool_out, short, ..rest] })
+  let short = Output { ..first, value: add(first.value, usdm_policy, usdm, -1) }
+  run_clear(
+    d,
+    orders,
+    num,
+    Transaction { ..tx, outputs: [pool_out, short, ..rest] },
+  )
 }
 
 test fail_paid_to_wrong_address() fail {
@@ -322,7 +334,12 @@ test fail_paid_to_wrong_address() fail {
   let tx = clear_tx(d, orders, num, lo0, default_params())
   expect [pool_out, first, ..rest] = tx.outputs
   let stolen = Output { ..first, address: bob_addr() }
-  run_clear(d, orders, num, Transaction { ..tx, outputs: [pool_out, stolen, ..rest] })
+  run_clear(
+    d,
+    orders,
+    num,
+    Transaction { ..tx, outputs: [pool_out, stolen, ..rest] },
+  )
 }
 
 test fail_missing_tag() fail {
@@ -332,7 +349,12 @@ test fail_missing_tag() fail {
   let tx = clear_tx(d, orders, num, lo0, default_params())
   expect [pool_out, first, ..rest] = tx.outputs
   let untagged = Output { ..first, datum: NoDatum }
-  run_clear(d, orders, num, Transaction { ..tx, outputs: [pool_out, untagged, ..rest] })
+  run_clear(
+    d,
+    orders,
+    num,
+    Transaction { ..tx, outputs: [pool_out, untagged, ..rest] },
+  )
 }
 
 test fail_clearer_skims_price() fail {
@@ -378,7 +400,12 @@ test fail_long_validity_range() fail {
   let num = solve(orders)
   let d = pool_datum()
   let tx = clear_tx(d, orders, num, lo0, default_params())
-  run_clear(d, orders, num, Transaction { ..tx, validity_range: validity(lo0, lo0 + 200_000) })
+  run_clear(
+    d,
+    orders,
+    num,
+    Transaction { ..tx, validity_range: validity(lo0, lo0 + 200_000) },
+  )
 }
 
 test fail_order_past_deadline() fail {
@@ -410,13 +437,12 @@ test fail_cooldown_not_recorded() fail {
   let d = pool_datum()
   let tx = clear_tx(d, orders, num, lo0, default_params())
   expect [pool_out, ..rest] = tx.outputs
-  let bad =
-    Output {
-      ..pool_out,
-      datum: InlineDatum(
-        PoolDatum { ..new_pool_datum(d, orders, num, lo0), cooldown_until: 0 },
-      ),
-    }
+  let bad = Output {
+    ..pool_out,
+    datum: InlineDatum(
+      PoolDatum { ..new_pool_datum(d, orders, num, lo0), cooldown_until: 0 },
+    ),
+  }
   run_clear(d, orders, num, Transaction { ..tx, outputs: [bad, ..rest] })
 }
 
@@ -426,7 +452,10 @@ test fail_clearer_takes_reserves() fail {
   let d = pool_datum()
   let tx = clear_tx(d, orders, num, lo0, default_params())
   expect [pool_out, ..rest] = tx.outputs
-  let bad = Output { ..pool_out, value: add(pool_out.value, "", "", -1_000_000) }
+  let bad = Output {
+    ..pool_out,
+    value: add(pool_out.value, "", "", -1_000_000),
+  }
   run_clear(d, orders, num, Transaction { ..tx, outputs: [bad, ..rest] })
 }
 
@@ -436,7 +465,10 @@ test fail_junk_token_in_pool_output() fail {
   let d = pool_datum()
   let tx = clear_tx(d, orders, num, lo0, default_params())
   expect [pool_out, ..rest] = tx.outputs
-  let stuffed = Output { ..pool_out, value: add(pool_out.value, usdm_policy, "JUNK", 1) }
+  let stuffed = Output {
+    ..pool_out,
+    value: add(pool_out.value, usdm_policy, "JUNK", 1),
+  }
   run_clear(d, orders, num, Transaction { ..tx, outputs: [stuffed, ..rest] })
 }
 
@@ -460,17 +492,21 @@ test fail_unparseable_order_input() fail {
   let num = solve(orders)
   let d = pool_datum()
   let tx = clear_tx(d, orders, num, lo0, default_params())
-  let junk =
-    Input {
-      output_reference: oref(1, 50),
-      output: Output {
-        address: order_addr(),
-        value: from_lovelace(9_000_000_000),
-        datum: InlineDatum(42),
-        reference_script: None,
-      },
-    }
-  run_clear(d, orders, num, Transaction { ..tx, inputs: list.concat(tx.inputs, [junk]) })
+  let junk = Input {
+    output_reference: oref(1, 50),
+    output: Output {
+      address: order_addr(),
+      value: from_lovelace(9_000_000_000),
+      datum: InlineDatum(42),
+      reference_script: None,
+    },
+  }
+  run_clear(
+    d,
+    orders,
+    num,
+    Transaction { ..tx, inputs: list.concat(tx.inputs, [junk]) },
+  )
 }
 
 test fail_spend_without_pool_nft() fail {
@@ -479,18 +515,26 @@ test fail_spend_without_pool_nft() fail {
   let d = pool_datum()
   let tx = clear_tx(d, orders, num, lo0, default_params())
   expect [pool_in, ..rest] = tx.inputs
-  let fake =
-    Input {
-      ..pool_in,
-      output: Output { ..pool_in.output, value: pool_value(ra0, rb0) |> add(pool_hash, pool_nft_name, -1) },
-    }
+  let fake = Input {
+    ..pool_in,
+    output: Output {
+      ..pool_in.output,
+      value: pool_value(ra0, rb0) |> add(pool_hash, pool_nft_name, -1),
+    },
+  }
   run_clear(d, orders, num, Transaction { ..tx, inputs: [fake, ..rest] })
 }
 
 // ------------------------------------------------------------- orders
 
 fn run_order(r: OrderRedeemer, i: Int, o: Ord, tx: Transaction) -> Bool {
-  herd_order.herd_order.spend(pool_hash, Some(order_datum(o)), r, oref(1, i), tx)
+  herd_order.herd_order.spend(
+    pool_hash,
+    Some(order_datum(o)),
+    r,
+    oref(1, i),
+    tx,
+  )
 }
 
 test fill_inside_clear() {
@@ -505,7 +549,12 @@ test fail_fill_without_clear() fail {
   let num = solve(orders)
   let tx = clear_tx(pool_datum(), orders, num, lo0, default_params())
   let r: Data = Deposit
-  run_order(Fill, 0, sell(5_000_000_000), Transaction { ..tx, redeemers: [Pair(Spend(oref(0, 0)), r)] })
+  run_order(
+    Fill,
+    0,
+    sell(5_000_000_000),
+    Transaction { ..tx, redeemers: [Pair(Spend(oref(0, 0)), r)] },
+  )
 }
 
 test fail_fill_pool_names_other_order_script() fail {
@@ -519,13 +568,21 @@ test fail_fill_pool_names_other_order_script() fail {
 
 test cancel_by_owner() {
   let o = sell(1_000_000)
-  let tx = Transaction { ..placeholder, inputs: [order_input(0, o)], extra_signatories: [alice] }
+  let tx = Transaction {
+    ..placeholder,
+    inputs: [order_input(0, o)],
+    extra_signatories: [alice],
+  }
   run_order(Cancel, 0, o, tx)
 }
 
 test fail_cancel_by_other() fail {
   let o = sell(1_000_000)
-  let tx = Transaction { ..placeholder, inputs: [order_input(0, o)], extra_signatories: [bob] }
+  let tx = Transaction {
+    ..placeholder,
+    inputs: [order_input(0, o)],
+    extra_signatories: [bob],
+  }
   run_order(Cancel, 0, o, tx)
 }
 
@@ -542,7 +599,7 @@ fn expire_tx(o: Ord, lo: Int) -> Transaction {
         reference_script: None,
       },
     ],
-    validity_range: validity(lo, lo + 60_000),
+    validity_range: validity(lo, lo + ttl),
   }
 }
 
@@ -560,7 +617,12 @@ test fail_expire_refund_short() fail {
   let o = sell(1_000_000)
   let tx = expire_tx(o, o.deadline + 1)
   expect [out] = tx.outputs
-  run_order(Expire, 0, o, Transaction { ..tx, outputs: [Output { ..out, value: from_lovelace(1) }] })
+  run_order(
+    Expire,
+    0,
+    o,
+    Transaction { ..tx, outputs: [Output { ..out, value: from_lovelace(1) }] },
+  )
 }
 
 // ------------------------------------------------------------- create / LP
@@ -587,12 +649,20 @@ fn create_tx(lp: Int, d: PoolDatum) -> Transaction {
         reference_script: None,
       },
     ],
-    mint: from_asset(pool_hash, pool_nft_name, 1) |> add(pool_hash, lp_token_name, lp),
+    mint: from_asset(pool_hash, pool_nft_name, 1)
+      |> add(pool_hash, lp_token_name, lp),
   }
 }
 
 fn run_mint(r, tx: Transaction) -> Bool {
-  herd_pool.herd_pool.mint(test_settings_policy, test_settings_token_name, oref(2, 0), r, pool_hash, tx)
+  herd_pool.herd_pool.mint(
+    test_settings_policy,
+    test_settings_token_name,
+    oref(2, 0),
+    r,
+    pool_hash,
+    tx,
+  )
 }
 
 test create_pool() {
@@ -605,7 +675,10 @@ test fail_create_without_seed() fail {
 }
 
 test fail_create_extra_lp() fail {
-  run_mint(Create, create_tx(ra0 + 1, PoolDatum { ..pool_datum(), lp_supply: ra0 + 1 }))
+  run_mint(
+    Create,
+    create_tx(ra0 + 1, PoolDatum { ..pool_datum(), lp_supply: ra0 + 1 }),
+  )
 }
 
 test fail_create_wrong_ref_price() fail {
@@ -682,4 +755,110 @@ test bench_baseline_20() {
   let num = solve(orders)
   let tx = clear_tx(pool_datum(), orders, num, lo0, default_params())
   list.length(tx.outputs) == 21
+}
+
+// ------------------------------------- findings from our own review (fixed)
+
+/// The pool a first batch leaves behind, as the validator makes it record it,
+/// with reserves back at the start so `orders` fits again.
+fn after_batch(orders: List<Ord>, num: Int) -> PoolDatum {
+  let first = new_pool_datum(pool_datum(), orders, num, lo0)
+  PoolDatum {
+    ..pool_datum(),
+    last_clear: first.last_clear,
+    cooldown_until: first.cooldown_until,
+  }
+}
+
+// Batch 1 is valid over [lo0, lo0 + ttl]. A batch 2 that could land at the
+// same moment must start by lo0 + ttl. While the pool recorded `lo`, a chain
+// of such batches passed the window, each just under the cooldown trigger.
+test fail_chained_batches_at_the_same_moment() fail {
+  let orders = herd(1)
+  let num = solve(orders)
+  let d = after_batch(orders, num)
+  let lo = lo0 + ttl
+  run_clear(d, orders, num, clear_tx(d, orders, num, lo, default_params()))
+}
+
+test fail_capped_batch_then_backdated_batch() fail {
+  let orders = herd(3)
+  let num = solve(orders)
+  let d = after_batch(orders, num)
+  // the old rule's cooldown end
+  let lo = lo0 + 120_000
+  run_clear(d, orders, num, clear_tx(d, orders, num, lo, default_params()))
+}
+
+test clear_after_window_from_upper_bound() {
+  let orders = herd(1)
+  let num = solve(orders)
+  let d = after_batch(orders, num)
+  let lo = lo0 + ttl + 20_000
+  run_clear(d, orders, num, clear_tx(d, orders, num, lo, default_params()))
+}
+
+test fail_lower_bound_recorded_as_last_clear() fail {
+  let orders = herd(1)
+  let num = solve(orders)
+  let d = pool_datum()
+  let tx = clear_tx(d, orders, num, lo0, default_params())
+  expect [pool_out, ..rest] = tx.outputs
+  let bad = Output {
+    ..pool_out,
+    datum: InlineDatum(
+      PoolDatum { ..new_pool_datum(d, orders, num, lo0), last_clear: lo0 },
+    ),
+  }
+  run_clear(d, orders, num, Transaction { ..tx, outputs: [bad, ..rest] })
+}
+
+// A stolen Settings key sets the clearer fee to 100,000 ADA: the buyer would
+// get 1 lovelace instead of the ADA they bought.
+test fail_admin_clearer_fee_takes_payout() fail {
+  let orders = [buy(3_000_000_000)]
+  let num = solve(orders)
+  let d = pool_datum()
+  let params = HerdParams {
+    ..default_params(),
+    clearer_fee_lovelace: 100_000_000_000,
+  }
+  let tx = clear_tx(d, orders, num, lo0, params)
+  expect [pool_out, first] = tx.outputs
+  let robbed = Output { ..first, value: from_lovelace(1) }
+  run_clear(d, orders, num, Transaction { ..tx, outputs: [pool_out, robbed] })
+}
+
+test limits_accept_the_live_values() {
+  within_limits(default_params())
+}
+
+test limits_reject_values_that_take_funds_or_disable_the_breaker() {
+  let p = default_params()
+  list.all(
+    [
+      HerdParams { ..p, fee_bps: -1 },
+      HerdParams { ..p, fee_bps: 301 },
+      HerdParams { ..p, window_ms: -1 },
+      HerdParams { ..p, window_ms: 120_001 },
+      HerdParams { ..p, cooldown_ms: 86_400_001 },
+      HerdParams { ..p, cap_trigger_bps: 0 },
+      HerdParams { ..p, cap_trigger_bps: 301 },
+      HerdParams { ..p, max_batch_move_bps: 1_001 },
+      HerdParams { ..p, price_tick_bps: 0 },
+      HerdParams { ..p, price_tick_bps: 51 },
+      HerdParams { ..p, clearer_fee_lovelace: -1 },
+      HerdParams { ..p, clearer_fee_lovelace: 500_001 },
+      HerdParams { ..p, max_orders_per_batch: 0 },
+    ],
+    fn(bad) { !within_limits(bad) },
+  )
+}
+
+test fail_negative_fee() fail {
+  let orders = herd(1)
+  let num = solve(orders)
+  let d = pool_datum()
+  let params = HerdParams { ..default_params(), fee_bps: -1 }
+  run_clear(d, orders, num, clear_tx(d, orders, num, lo0, params))
 }

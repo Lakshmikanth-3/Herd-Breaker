@@ -46,8 +46,12 @@ export const LANGUAGE_VERSION = "V3" as const;
 
 export const POOL_NFT_NAME = stringToHex("HB_POOL");
 export const LP_TOKEN_NAME = stringToHex("HB_LP");
-/** Validity window of a Clear: must stay ≤ 180 s on-chain. */
-export const CLEAR_TTL_MS = 120_000;
+/**
+ * Validity range of a Clear (at most 120 s on-chain). The next window counts
+ * from its end, so shorter means the next batch comes sooner, and longer leaves
+ * more time to sign and land.
+ */
+export const CLEAR_TTL_MS = 90_000;
 /** Min-ADA every order output carries (returned to the owner with the payout). */
 export const ORDER_MIN_ADA = 2_000_000n;
 
@@ -234,6 +238,8 @@ export type HerdInput = {
   wallet: TxWallet;
   /** network id 0 (testnets) or 1 (mainnet), for addresses */
   networkId: 0 | 1;
+  /** Validity range of a Clear; default `CLEAR_TTL_MS`. Tests on a fast devnet shorten it. */
+  clearTtlMs?: number;
 };
 
 export class HerdBreaker {
@@ -241,12 +247,14 @@ export class HerdBreaker {
   readonly wallet: TxWallet;
   readonly builder: TxBuilder;
   readonly networkId: 0 | 1;
+  readonly clearTtlMs: number;
   private readonly code = getValidators();
 
   constructor(input: HerdInput) {
     this.provider = input.provider;
     this.wallet = input.wallet;
     this.networkId = input.networkId;
+    this.clearTtlMs = input.clearTtlMs ?? CLEAR_TTL_MS;
     this.builder = new TxBuilder({ network: input.network, provider: input.provider });
   }
 
@@ -469,19 +477,19 @@ export class HerdBreaker {
     orders?: (OrderState & { utxo: UTxO })[],
     /** Testing: clear at exactly `now`, ignoring the window and cooldown. */
     ignoreSchedule = false,
-  ): Promise<{ built: BuiltTx; batch: Batch; lo: number } | null> {
+  ): Promise<{ built: BuiltTx; batch: Batch; lo: number; hi: number } | null> {
     const s = this.scripts(dep);
     const pool = await this.readPool(dep);
     const all = orders ?? (await this.listOrders(dep, params.clearerFeeLovelace));
     const lo = this.alignUp(ignoreSchedule ? now : Math.max(now, this.nextClearAt(pool.state, params)));
-    const hi = lo + CLEAR_TTL_MS;
+    const hi = this.alignUp(lo + this.clearTtlMs);
     const live = all.filter((o) => o.deadline >= hi + 1000);
     const batch = selectBatch(
       { ra: pool.ra, rb: pool.rb },
       { num: pool.state.pRefNum, den: pool.state.pRefDen },
       live,
       params,
-      lo - 130_000 + CLEAR_TTL_MS, // selectBatch keeps deadline > now + 130 s
+      hi - 130_000, // selectBatch keeps deadline > now + 130 s
     );
     if (!batch) return null;
 
@@ -489,8 +497,8 @@ export class HerdBreaker {
       ...pool.state,
       pRefNum: batch.pool.rb,
       pRefDen: batch.pool.ra,
-      lastClear: lo,
-      cooldownUntil: batch.capped ? lo + params.cooldownMs : 0,
+      lastClear: hi,
+      cooldownUntil: batch.capped ? hi + params.cooldownMs : 0,
     };
     const unitA = unitOf(dep.assetA);
     const unitB = unitOf(dep.assetB);
@@ -536,7 +544,7 @@ export class HerdBreaker {
       );
     }
     const built = await this.builder.build(parts, { payer: this.wallet });
-    return { built, batch, lo };
+    return { built, batch, lo, hi };
   }
 
   // ---------------------------------------------------------------- liquidity

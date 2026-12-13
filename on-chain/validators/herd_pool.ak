@@ -45,13 +45,17 @@ pub fn only_reserves_changed(
 
 /// The value a new pool must hold exactly: reserves, the NFT, and ADA for
 /// min-UTxO when neither reserve is ADA.
-fn exact_new_pool(out_v: Assets, a: Asset, b: Asset, policy_id: PolicyId) -> Bool {
-  let base =
-    if a.policy == assets.ada_policy_id || b.policy == assets.ada_policy_id {
-      assets.zero
-    } else {
-      assets.from_lovelace(assets.lovelace_of(out_v))
-    }
+fn exact_new_pool(
+  out_v: Assets,
+  a: Asset,
+  b: Asset,
+  policy_id: PolicyId,
+) -> Bool {
+  let base = if a.policy == assets.ada_policy_id || b.policy == assets.ada_policy_id {
+    assets.zero
+  } else {
+    assets.from_lovelace(assets.lovelace_of(out_v))
+  }
   out_v == (
     base
       |> assets.add(a.policy, a.name, qty(out_v, a))
@@ -87,33 +91,40 @@ fn settle_order(
   hi: Int,
   outputs: List<Output>,
 ) -> Totals {
-  let (in_asset, out_asset, payout, t2) =
-    when od.side is {
-      SellA -> {
-        let p = pay_sell(od.amount_in, num, den)
-        (d.asset_a, d.asset_b, p, Totals { ..t, x: t.x + od.amount_in, pb: t.pb + p })
-      }
-      BuyA -> {
-        let p = pay_buy(od.amount_in, num, den)
-        (d.asset_b, d.asset_a, p, Totals { ..t, y: t.y + od.amount_in, pa: t.pa + p })
-      }
+  let (in_asset, out_asset, payout, t2) = when od.side is {
+    SellA -> {
+      let p = pay_sell(od.amount_in, num, den)
+      (
+        d.asset_a,
+        d.asset_b,
+        p,
+        Totals { ..t, x: t.x + od.amount_in, pb: t.pb + p },
+      )
     }
-  let expected =
-    value
-      |> assets.add(in_asset.policy, in_asset.name, -od.amount_in)
-      |> assets.add(#"", #"", -fee)
-      |> assets.add(out_asset.policy, out_asset.name, payout)
+    BuyA -> {
+      let p = pay_buy(od.amount_in, num, den)
+      (
+        d.asset_b,
+        d.asset_a,
+        p,
+        Totals { ..t, y: t.y + od.amount_in, pa: t.pa + p },
+      )
+    }
+  }
+  let expected = value
+    |> assets.add(in_asset.policy, in_asset.name, -od.amount_in)
+    |> assets.add(#"", #"", -fee)
+    |> assets.add(out_asset.policy, out_asset.name, payout)
   let tag: Data = ref
-  let paid =
-    list.any(
-      outputs,
-      fn(o) {
-        o.address == od.owner_addr && o.datum == InlineDatum(tag) && geq(
-          o.value,
-          expected,
-        )
-      },
-    )
+  let paid = list.any(
+    outputs,
+    fn(o) {
+      o.address == od.owner_addr && o.datum == InlineDatum(tag) && geq(
+        o.value,
+        expected,
+      )
+    },
+  )
   expect od.amount_in > 0
   expect hi <= od.deadline
   expect payout > 0 && payout >= od.min_out
@@ -134,11 +145,10 @@ validator herd_pool(
         // "HB_LP" sorts before "HB_POOL"
         expect [Pair(lp_name, lp), Pair(nft_name, 1)] = minted
         expect lp_name == lp_token_name && nft_name == pool_nft_name
-        expect [out] =
-          list.filter(
-            tx.outputs,
-            fn(o) { o.address.payment_credential == Script(policy_id) },
-          )
+        expect [out] = list.filter(
+          tx.outputs,
+          fn(o) { o.address.payment_credential == Script(policy_id) },
+        )
         expect InlineDatum(raw) = out.datum
         expect d: PoolDatum = raw
         let ra = qty(out.value, d.asset_a)
@@ -189,7 +199,12 @@ validator herd_pool(
     expect InlineDatum(raw) = out.datum
     expect nd: PoolDatum = raw
     expect
-      only_reserves_changed(own_in.output.value, out.value, d.asset_a, d.asset_b)
+      only_reserves_changed(
+        own_in.output.value,
+        out.value,
+        d.asset_a,
+        d.asset_b,
+      )
     let ra = qty(own_in.output.value, d.asset_a)
     let rb = qty(own_in.output.value, d.asset_b)
     let ra2 = qty(out.value, d.asset_a)
@@ -197,60 +212,68 @@ validator herd_pool(
     let lp_minted = quantity_of(tx.mint, own_hash, lp_token_name)
     when redeemer is {
       Clear { p_num, p_den } -> {
-        let params =
-          protocol_settings.read(tx, settings_policy, settings_token_name)
+        let params = protocol_settings.read(
+          tx,
+          settings_policy,
+          settings_token_name,
+        )
         let (lo, hi) = bounds(tx)
         // Every input at the order script must be a well-formed order of
         // this pool; `expect` fails the tx otherwise (no unaccounted orders).
-        let orders =
-          list.filter_map(
-            tx.inputs,
-            fn(i) {
-              if i.output.address.payment_credential == Script(d.order_hash) {
-                expect InlineDatum(od_raw) = i.output.datum
-                expect od: OrderDatum = od_raw
-                Some((i.output_reference, od, i.output.value))
-              } else {
-                None
-              }
-            },
-          )
-        let n = list.length(orders)
-        let t =
-          list.foldl(
-            orders,
-            Totals { x: 0, y: 0, pa: 0, pb: 0 },
-            fn((ref, od, value), acc) {
-              settle_order(
-                acc,
-                ref,
-                od,
-                value,
-                d,
-                p_num,
-                p_den,
-                params.clearer_fee_lovelace,
-                hi,
-                tx.outputs,
-              )
-            },
-          )
-        let capped =
-          !move_within(d.p_ref_num, d.p_ref_den, ra2, rb2, params.cap_trigger_bps)
-        let expected_datum =
-          PoolDatum {
-            ..d,
-            p_ref_num: rb2,
-            p_ref_den: ra2,
-            last_clear: lo,
-            cooldown_until: if capped {
-              lo + params.cooldown_ms
+        let orders = list.filter_map(
+          tx.inputs,
+          fn(i) {
+            if i.output.address.payment_credential == Script(d.order_hash) {
+              expect InlineDatum(od_raw) = i.output.datum
+              expect od: OrderDatum = od_raw
+              Some((i.output_reference, od, i.output.value))
             } else {
-              0
-            },
-          }
+              None
+            }
+          },
+        )
+        let n = list.length(orders)
+        let t = list.foldl(
+          orders,
+          Totals { x: 0, y: 0, pa: 0, pb: 0 },
+          fn((ref, od, value), acc) {
+            settle_order(
+              acc,
+              ref,
+              od,
+              value,
+              d,
+              p_num,
+              p_den,
+              params.clearer_fee_lovelace,
+              hi,
+              tx.outputs,
+            )
+          },
+        )
+        let capped = !move_within(
+          d.p_ref_num,
+          d.p_ref_den,
+          ra2,
+          rb2,
+          params.cap_trigger_bps,
+        )
+        let expected_datum = PoolDatum {
+          ..d,
+          p_ref_num: rb2,
+          p_ref_den: ra2,
+          // From the upper bound: `lo` can be back-dated, which would let
+          // several batches through at the same moment.
+          last_clear: hi,
+          cooldown_until: if capped {
+            hi + params.cooldown_ms
+          } else {
+            0
+          },
+        }
         and {
           !params.pause_orders,
+          protocol_settings.within_limits(params),
           p_num > 0,
           p_den > 0,
           hi - lo <= max_validity_ms,
@@ -272,7 +295,13 @@ validator herd_pool(
             p_den,
             params.price_tick_bps,
           ),
-          move_within(d.p_ref_num, d.p_ref_den, ra2, rb2, params.max_batch_move_bps),
+          move_within(
+            d.p_ref_num,
+            d.p_ref_den,
+            ra2,
+            rb2,
+            params.max_batch_move_bps,
+          ),
           nd == expected_datum,
           lp_minted == 0,
         }

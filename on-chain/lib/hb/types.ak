@@ -50,7 +50,8 @@ pub type PoolDatum {
   /// spot price after the previous batch.
   p_ref_num: Int,
   p_ref_den: Int,
-  /// Lower validity bound of the last batch (POSIX ms).
+  /// Upper validity bound of the last batch (POSIX ms): a time the chain had
+  /// not passed yet, so the next window can't start before this batch landed.
   last_clear: Int,
   /// No batch may clear before this (POSIX ms; 0 if none).
   cooldown_until: Int,
@@ -76,6 +77,6 @@ pub const pool_nft_name: AssetName = "HB_POOL"
 
 pub const lp_token_name: AssetName = "HB_LP"
 
-/// Max length of a batch's validity range: stops a clearer back-dating the
-/// lower bound to chain batches past the window and cooldown.
-pub const max_validity_ms = 180_000
+/// Max length of a batch's validity range. The next window counts from the
+/// upper bound, so this limits how far a clearer can push it back.
+pub const max_validity_ms = 120_000

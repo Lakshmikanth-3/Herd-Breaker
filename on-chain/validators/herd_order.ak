@@ -33,27 +33,27 @@ validator herd_order(pool_hash: ScriptHash) {
     when redeemer is {
       Fill -> {
         expect Script(own_hash) = own_in.output.address.payment_credential
-        expect Some(pool_in) =
-          list.find(
-            tx.inputs,
-            fn(i) {
-              i.output.address.payment_credential == Script(pool_hash) && quantity_of(
-                i.output.value,
-                pool_hash,
-                pool_nft_name,
-              ) == 1
-            },
-          )
+        expect Some(pool_in) = list.find(
+          tx.inputs,
+          fn(i) {
+            i.output.address.payment_credential == Script(pool_hash) && quantity_of(
+              i.output.value,
+              pool_hash,
+              pool_nft_name,
+            ) == 1
+          },
+        )
         expect InlineDatum(raw) = pool_in.output.datum
         expect pd: PoolDatum = raw
-        expect Some(rd) =
-          pairs.get_first(tx.redeemers, Spend(pool_in.output_reference))
+        expect Some(rd) = pairs.get_first(
+          tx.redeemers,
+          Spend(pool_in.output_reference),
+        )
         expect pr: PoolRedeemer = rd
-        let is_clear =
-          when pr is {
-            Clear { .. } -> True
-            _ -> False
-          }
+        let is_clear = when pr is {
+          Clear { .. } -> True
+          _ -> False
+        }
         is_clear && pd.order_hash == own_hash
       }
       Cancel -> list.has(tx.extra_signatories, od.owner)

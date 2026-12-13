@@ -10,11 +10,14 @@ pub const test_settings_policy =
 
 pub const test_settings_token_name = "settings"
 
-pub const pool_hash = #"22222222222222222222222222222222222222222222222222222222"
+pub const pool_hash =
+  #"22222222222222222222222222222222222222222222222222222222"
 
-pub const order_hash = #"33333333333333333333333333333333333333333333333333333333"
+pub const order_hash =
+  #"33333333333333333333333333333333333333333333333333333333"
 
-pub const usdm_policy = #"44444444444444444444444444444444444444444444444444444444"
+pub const usdm_policy =
+  #"44444444444444444444444444444444444444444444444444444444"
 
 pub const alice = #"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
 
@@ -37,14 +40,13 @@ pub fn order_addr() -> Address {
 }
 
 pub fn oref(tx: Int, index: Int) -> OutputReference {
-  let id =
-    if tx == 0 {
-      #"0000000000000000000000000000000000000000000000000000000000000000"
-    } else if tx == 1 {
-      #"0101010101010101010101010101010101010101010101010101010101010101"
-    } else {
-      #"0202020202020202020202020202020202020202020202020202020202020202"
-    }
+  let id = if tx == 0 {
+    #"0000000000000000000000000000000000000000000000000000000000000000"
+  } else if tx == 1 {
+    #"0101010101010101010101010101010101010101010101010101010101010101"
+  } else {
+    #"0202020202020202020202020202020202020202020202020202020202020202"
+  }
   OutputReference { transaction_id: id, output_index: index }
 }
 
@@ -70,7 +72,9 @@ pub fn settings_input(params: HerdParams) -> Input {
       address: from_script(test_settings_policy),
       value: from_lovelace(2_000_000)
         |> add(test_settings_policy, test_settings_token_name, 1),
-      datum: InlineDatum(SettingsDatum { current, next: None, next_apply: None }),
+      datum: InlineDatum(
+        SettingsDatum { current, next: None, next_apply: None },
+      ),
       reference_script: None,
     },
   }
