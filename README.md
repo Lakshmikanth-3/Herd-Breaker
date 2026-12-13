@@ -87,34 +87,39 @@ own Blockfrost or Koios key, and the `deployment.<network>.json` that
 
 ## Tests
 
-- **On-chain:** 954 checks: 54 example tests plus 9 property tests (`on-chain/lib/hb/properties.ak`, 100 random cases each) for rounding, order splitting, the constant-product bound and the breaker. The example tests cover the clearing math, valid batches (sells, buys, mixed), and attacks: underpayment by one unit, wrong address, missing tag, skimmed price, `k` decrease, breaker, window, cooldown, back-dated validity, deadline, batch size, pause, cooldown not recorded, reserves taken, junk tokens, unparseable order input, missing NFT, order Fill without Clear, a pool naming another order script, cancel/expire, create and LP paths.
+- **On-chain:** 962 checks: 62 example tests plus 9 property tests (`on-chain/lib/hb/properties.ak`, 100 random cases each) for rounding, order splitting, the constant-product bound and the breaker. The example tests cover the clearing math, valid batches (sells, buys, mixed), and attacks: underpayment by one unit, wrong address, missing tag, skimmed price, `k` decrease, breaker, window, cooldown, over-long validity, batches chained by back-dating, Settings values outside the hard limits, deadline, batch size, pause, cooldown not recorded, reserves taken, junk tokens, unparseable order input, missing NFT, order Fill without Clear, a pool naming another order script, cancel/expire, create and LP paths.
 - **Off-chain:** 32 vitest tests, including 200 random batches checked against the TypeScript mirror of the on-chain verifier, owner address round-trips, and the MCP server (offline, through a real MCP client).
-- **Devnet end-to-end:** `off-chain/src/e2e.integration.test.ts` covers 10 sellers in one batch, a capped batch with the cooldown enforced on-chain, cancel, expire, and LP. It runs under `just test` when Yaci DevKit is available (Linux / macOS); all 4 pass on a Yaci devnet. GitHub Actions runs `just build` and `just test` on every code push, and fails if the devnet cannot start. Measured: a 15-order Clear uses 7.7M mem / 3.2B steps and is 11.5 KB.
+- **Devnet end-to-end:** `off-chain/src/e2e.integration.test.ts` covers 10 sellers in one batch, a capped batch with the cooldown enforced on-chain, cancel, expire, and LP. It runs under `just test` when Yaci DevKit is available (Linux / macOS); all 4 pass on a Yaci devnet. GitHub Actions runs `just build` and `just test` on every code push, and fails if the devnet cannot start. Measured: a 15-order Clear uses 7.8M mem / 3.2B steps and is 11.8 KB.
 
 ## Deployment
 
-Live on Cardano preprod since 11 Dec 2026 (full log: `demo-run/preprod-run.log`, deployment: `frontend/public/deployment.preprod.json`).
+Live on Cardano preprod (hardened pool, 13 Dec 2026; full log: `demo-run/preprod-run-v2.log`, deployment: `frontend/public/deployment.preprod.json`).
 
 | Item | Preprod |
 |---|---|
 | Settings NFT policy ID (contracts-library) | `2a0e7ee4fb4ea11ea034f36a948f0a55c2da19184eb7d7a8cc10b5e1` (token `settings`) |
 | Settings script address | `addr_test1wq4qulhyld82z84qxnek49y0pf2u9kserp8t04agesgttcg6uaejq` |
-| Pool script hash = pool NFT + LP policy ID | `d61169f7bcc243d7eec0e840379a57f99ac4dd5b6e96e39492a96b78` (tokens `HB_POOL`, `HB_LP`) |
-| Pool script address | `addr_test1wrtpz60hhnpy84lwcr5yqdu62lue43xatdhfdcu5j25kk7qemrw3c` |
-| Order script hash | `61318fbad2fe01cc82335d95a173767d7ba66a12df622c8c30424d86` |
-| Order script address | `addr_test1wpsnrra66tlqrnyzxdwetgtnwe7hhfn2zt0kytyvxppymps8q5220` |
+| Pool script hash = pool NFT + LP policy ID | `d74ae26808c7bca2c371d08a80bfdf3b1d52eea1d2b9de5589b1d68d` (tokens `HB_POOL`, `HB_LP`) |
+| Pool script address | `addr_test1wrt54cngprrmegkrw8gg4q9lmua365hw58ftnhj43xcadrgkgyc0r` |
+| Order script hash | `8eaa54d6f001da04003761d7537d67dfde7eba276783bbbb529c4153` |
+| Order script address | `addr_test1wz8254xk7qqa5pqqxasaw5mavl0aul46yanc8wam22wyz5clzqshw` |
 | Settings launch tx | [2345c0b1…](https://preprod.cardanoscan.io/transaction/2345c0b13edf04b93373e8282845d31bfb676e1d3046b9b5a8a326a0a7595697) |
-| Pool creation tx | [2f50acba…](https://preprod.cardanoscan.io/transaction/2f50acba464e7890d840287dffa7bc39ed73fe7a3777509994f293b3bf70dec6) |
-| 10-agent panic, batch 1 (6 orders, −2.93%, cooldown) | [3b8ba338…](https://preprod.cardanoscan.io/transaction/3b8ba338baa0101d713b0ebb9094b50221b355ebc5461e270baacf15bbdaaa9c) |
-| Batch 2 after cooldown (4 orders) | [2634f8d2…](https://preprod.cardanoscan.io/transaction/2634f8d2a00b694e174a25d763e876a71c3253a82ae70cd8b15fd8516ca39162) |
-| 10 sells placed from the web app (13 Dec, test wallet) | [a8cb56c6…](https://preprod.cardanoscan.io/transaction/a8cb56c67b407c6a6c951ccb0c5efd5f5e2c5af3f8eb5a925a4aa291b72f6b4f) |
-| Batch built and cleared in the browser (3 orders, −2.85%, cooldown) | [72773ade…](https://preprod.cardanoscan.io/transaction/72773ade55752911d16d08aa5076974ab3b5ae83d661b53217889f53721d4589) |
+| Pool creation tx | [a5bf96ec…](https://preprod.cardanoscan.io/transaction/a5bf96ec92e4a3d562079da491b2b236de5252c2a2dc1e6fd6fb32352e6db740) |
+| 10-agent panic, batch 1: 3 orders at 0.393504, pool −2.64%, cooldown | [003ce698…](https://preprod.cardanoscan.io/transaction/003ce69814a1128b32b2202d1109e83f698ecd56807d2e347a45bceb2241c6c2) |
+| 10-agent panic, batch 2: 2 orders at 0.384293, pool −2.04% | [f9537967…](https://preprod.cardanoscan.io/transaction/f95379679124746085c99624d74dc27acad4c5042dfa4ac15de43dba5a4d0a87) |
+| 10-agent panic, batch 3: 3 orders at 0.374877, pool −2.86%, cooldown | [431094a5…](https://preprod.cardanoscan.io/transaction/431094a56aeb1c8624468434261df9d9890cdef7a65e18f43350e3ff5c45dca2) |
+| 10-agent panic, batch 4: 2 orders at 0.365780, pool −1.99% | [0c75a663…](https://preprod.cardanoscan.io/transaction/0c75a66371ef25b8ed85567f895f839eee06a18a4deb56c9f404455e1b8d8879) |
+| 10 sells placed from the web app (test wallet) | [e299bc7e…](https://preprod.cardanoscan.io/transaction/e299bc7e8234365aec7db1717950b000fb11d5dae1df85a3a3b6895d8382ac29) |
+| Batch built and cleared in the browser: 3 orders at 0.363132, pool −2.82%, cooldown | [74b483fe…](https://preprod.cardanoscan.io/transaction/74b483fea343614dfeaeaa88aa1ba3b2e1adb631d1c1d6702bd6c02138fd7999) |
+
+**Why there are two pools.** Our own review on 13 Dec found two weaknesses in the first version (batches could be chained by back-dating, and Settings values had no on-chain limits). We fixed both and deployed this hardened pool; the Settings instance is the same. The first pool (`d61169f7…`, [2f50acba…](https://preprod.cardanoscan.io/transaction/2f50acba464e7890d840287dffa7bc39ed73fe7a3777509994f293b3bf70dec6), log: `demo-run/preprod-run.log`) is retired. Details: [docs/SECURITY.md](docs/SECURITY.md#findings-from-our-own-review-fixed).
 
 The CLI reaches preprod through Demeter (`DEMETER_API_KEY`) or, with no key, the public Koios API (`CHAIN_PROVIDER=koios`).
 
 ## Known limits
 
-Batch latency (one window, plus cooldowns), inclusion order not enforced
+Batch latency (the window counts from the end of the last batch's validity range,
+up to 2 minutes, plus cooldowns), inclusion order not enforced
 on-chain (residual clearer censorship, as with other Cardano batchers),
 cooldown can be triggered on purpose at a price, execution budget per batch.
 Details in the spec.

@@ -9,8 +9,8 @@
   },
   "pool": {
     "seed": {
-      "txHash": "0fa3e40f6d6ac8732215550610ba33816902c20d66870cb96c15496272ad191c",
-      "outputIndex": 0
+      "txHash": "5d0f81db720ed5c34283d0e378f030182d6d27e67a1cb9cd0bd0190ffc762f7b",
+      "outputIndex": 1
     },
     "settings": {
       "policyId": "2a0e7ee4fb4ea11ea034f36a948f0a55c2da19184eb7d7a8cc10b5e1",

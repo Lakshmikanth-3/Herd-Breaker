@@ -1,0 +1,39 @@
+# Preprod run of the hardened pool, 2026-12-13T07:22:13Z
+$ pool-create 2000 800
+Minted test USDM: tx a44dc459289f7ba39b036fb0c475e5d3a61d29ac7063ae93a49dc8978205f7d5
+Pool created: 2000 ADA / 800 USDM. tx a5bf96ec92e4a3d562079da491b2b236de5252c2a2dc1e6fd6fb32352e6db740
+  pool addr_test1wrt54cngprrmegkrw8gg4q9lmua365hw58ftnhj43xcadrgkgyc0r
+  orders addr_test1wz8254xk7qqa5pqqxasaw5mavl0aul46yanc8wam22wyz5clzqshw
+  pool hash / NFT + LP policy d74ae26808c7bca2c371d08a80bfdf3b1d52eea1d2b9de5589b1d68d
+  order script 8eaa54d6f001da04003761d7537d67dfde7eba276783bbbb529c4153
+  saved to pool.json and deployment.preprod.json (copy the latter to frontend/public/)
+$ status
+Blueprint: bundled
+Settings: {"pauseOrders":false,"feeBps":"30","windowMs":20000,"maxBatchMoveBps":"300","capTriggerBps":"240","cooldownMs":120000,"priceTickBps":"1","clearerFeeLovelace":"300000","maxOrdersPerBatch":20}
+Pool: 2,000 ADA / 800 USDM  spot 0.400000 USDM/ADA
+  next batch now
+  orders waiting: 0
+$ herd 10 10
+Funded 10 agents: tx ad5f07aaa2e8e6023b61840d06b832f384c07707f316096f5007a6a0c926f234
+10 agents placed sell orders in the same window. Run: clearer
+$ clearer 6
+Cleared 3 orders at 0.393504 USDM/ADA, pool moved -264 bps → cooldown. tx 003ce69814a1128b32b2202d1109e83f698ecd56807d2e347a45bceb2241c6c2
+Waiting 169 s for the cooldown…
+Cleared 2 orders at 0.384293 USDM/ADA, pool moved -204 bps. tx f95379679124746085c99624d74dc27acad4c5042dfa4ac15de43dba5a4d0a87
+Waiting 47 s for the window…
+the submitter's error does not give a reason this library reads; the outcome of the delivery is unknown: the transaction may be on its way; the same submit() sends the same bytes again. Do not build another transaction to retry it: a new build may select other inputs, and both may land.
+$ clearer 6
+Cleared 3 orders at 0.374877 USDM/ADA, pool moved -286 bps → cooldown. tx 431094a56aeb1c8624468434261df9d9890cdef7a65e18f43350e3ff5c45dca2
+Waiting 164 s for the cooldown…
+tx 94193bdd1ed68a865d6e4665da0c5354e0c11cce04fd5be42a8f022099b972a8 was not confirmed in time
+$ status
+Blueprint: bundled
+Settings: {"pauseOrders":false,"feeBps":"30","windowMs":20000,"maxBatchMoveBps":"300","capTriggerBps":"240","cooldownMs":120000,"priceTickBps":"1","clearerFeeLovelace":"300000","maxOrdersPerBatch":20}
+Pool: 2,078 ADA / 770.058938 USDM  spot 0.370577 USDM/ADA
+  next batch now
+  orders waiting: 2
+$ clearer 6   # validity range raised from 90 s to 120 s: 90 s let some batches expire
+Batch not confirmed, trying again: the submitter's error does not give a reason this library reads; the outcome of the delivery is unknown: the transaction
+Cleared 2 orders at 0.365780 USDM/ADA, pool moved -199 bps. tx 0c75a66371ef25b8ed85567f895f839eee06a18a4deb56c9f404455e1b8d8879
+Waiting 125 s for the window…
+Nothing to clear.

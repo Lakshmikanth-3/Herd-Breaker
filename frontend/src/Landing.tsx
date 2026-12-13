@@ -88,9 +88,9 @@ export function Landing() {
         <div className="receipts">
           <p className="mono label">Live on Cardano preprod · real transactions</p>
           <ul>
-            <li><a href="https://preprod.cardanoscan.io/transaction/26908585a984da28d089f8fb668285e4ecbb8b3cff9c25eb35840cfb097fbf74" target="_blank" rel="noreferrer"><span>10 bots place sell orders</span><code>26908585a9…</code></a></li>
-            <li><a href="https://preprod.cardanoscan.io/transaction/3b8ba338baa0101d713b0ebb9094b50221b355ebc5461e270baacf15bbdaaa9c" target="_blank" rel="noreferrer"><span>Window 1: 6 orders, one price, breaker → cooldown</span><code>3b8ba338ba…</code></a></li>
-            <li><a href="https://preprod.cardanoscan.io/transaction/2634f8d2a00b694e174a25d763e876a71c3253a82ae70cd8b15fd8516ca39162" target="_blank" rel="noreferrer"><span>Window 2: last 4 orders after cooldown</span><code>2634f8d2a0…</code></a></li>
+            <li><a href="https://preprod.cardanoscan.io/transaction/a5bf96ec92e4a3d562079da491b2b236de5252c2a2dc1e6fd6fb32352e6db740" target="_blank" rel="noreferrer"><span>The hardened pool is created</span><code>a5bf96ec92…</code></a></li>
+            <li><a href="https://preprod.cardanoscan.io/transaction/003ce69814a1128b32b2202d1109e83f698ecd56807d2e347a45bceb2241c6c2" target="_blank" rel="noreferrer"><span>10 bots sell. Batch 1: 3 orders, one price, breaker → cooldown</span><code>003ce69814…</code></a></li>
+            <li><a href="https://preprod.cardanoscan.io/transaction/f95379679124746085c99624d74dc27acad4c5042dfa4ac15de43dba5a4d0a87" target="_blank" rel="noreferrer"><span>Batch 2, after the cooldown: next 2 orders</span><code>f953796791…</code></a></li>
           </ul>
         </div>
       </section>
@@ -98,7 +98,7 @@ export function Landing() {
       <section id="trust" ref={reg("trust")} className="sec sec-trust">
         <h2 className="display">Built for trust</h2>
         <div className="facts">
-          <div><b>54</b><span className="mono">on-chain tests, incl. attacks</span></div>
+          <div><b>62</b><span className="mono">on-chain tests, incl. attacks</span></div>
           <div><b>4 / 4</b><span className="mono">end-to-end tests pass on a devnet</span></div>
           <div><b>1</b><span className="mono">price per batch, checked by the contract</span></div>
         </div>

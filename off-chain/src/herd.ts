@@ -47,11 +47,11 @@ export const LANGUAGE_VERSION = "V3" as const;
 export const POOL_NFT_NAME = stringToHex("HB_POOL");
 export const LP_TOKEN_NAME = stringToHex("HB_LP");
 /**
- * Validity range of a Clear (at most 120 s on-chain). The next window counts
- * from its end, so shorter means the next batch comes sooner, and longer leaves
- * more time to sign and land.
+ * Validity range of a Clear: the on-chain maximum. The next window counts from
+ * its end, so a shorter one lets the next batch start sooner, but clears take
+ * 35-55 s to land on preprod and 90 s lost some of them.
  */
-export const CLEAR_TTL_MS = 90_000;
+export const CLEAR_TTL_MS = 120_000;
 /** Min-ADA every order output carries (returned to the owner with the payout). */
 export const ORDER_MIN_ADA = 2_000_000n;
 

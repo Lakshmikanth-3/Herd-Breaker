@@ -219,7 +219,15 @@ async function clearOnce(ctx?: Awaited<ReturnType<typeof connectPool>>): Promise
 async function clearer(rounds = 50) {
   const ctx = await connectPool();
   for (let i = 0; i < rounds; i++) {
-    if (!(await clearOnce(ctx))) break;
+    try {
+      if (!(await clearOnce(ctx))) break;
+    } catch (e) {
+      // Not delivered, or expired before a block took it. Building a new batch
+      // is safe: both would spend the same pool UTxO, so only one can land.
+      console.log(`Batch not confirmed, trying again: ${(e instanceof Error ? e.message : String(e)).split("\n")[0]!.slice(0, 120)}`);
+      if (i === rounds - 1) throw e;
+      await new Promise((r) => setTimeout(r, 20_000));
+    }
   }
 }
 

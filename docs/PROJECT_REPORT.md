@@ -85,7 +85,8 @@ herd-breaker/
   - every order input is paid at the batch price, with each payout tagged with that order's `OutputReference` so payouts can't be swapped or merged;
   - the CPMM invariant holds after the swap, with the fee charged on the net input;
   - the price is **optimal to one tick** for whichever side is net: the batch must fail at the price one tick better;
-  - the post-clear spot price moved at most `max_batch_move_bps` within the window, and the cooldown is respected;
+  - the post-clear spot price moved at most `max_batch_move_bps` within the window, and the window and cooldown since the last batch are respected, counted from the end of its validity range;
+  - every Settings value is inside hard limits written in the contract;
   - the new pool output equals the old value with only the two reserves changed, so no junk tokens can be added to the pool;
   - every input at the order script parses as an order.
 - *Spend, `Deposit` / `Withdraw`:* liquidity in and out at the current price.
@@ -136,25 +137,26 @@ The 3D chunk loads only on the landing and How-it-works pages, and the wallet ch
 |---|---|
 | Settings NFT policy ID | `2a0e7ee4fb4ea11ea034f36a948f0a55c2da19184eb7d7a8cc10b5e1` |
 | Settings script address | `addr_test1wq4qulhyld82z84qxnek49y0pf2u9kserp8t04agesgttcg6uaejq` |
-| Pool script hash (= `HB_POOL` / `HB_LP` policy ID) | `d61169f7bcc243d7eec0e840379a57f99ac4dd5b6e96e39492a96b78` |
-| Pool script address | `addr_test1wrtpz60hhnpy84lwcr5yqdu62lue43xatdhfdcu5j25kk7qemrw3c` |
-| Order script hash | `61318fbad2fe01cc82335d95a173767d7ba66a12df622c8c30424d86` |
-| Order script address | `addr_test1wpsnrra66tlqrnyzxdwetgtnwe7hhfn2zt0kytyvxppymps8q5220` |
+| Pool script hash (= `HB_POOL` / `HB_LP` policy ID) | `d74ae26808c7bca2c371d08a80bfdf3b1d52eea1d2b9de5589b1d68d` |
+| Pool script address | `addr_test1wrt54cngprrmegkrw8gg4q9lmua365hw58ftnhj43xcadrgkgyc0r` |
+| Order script hash | `8eaa54d6f001da04003761d7537d67dfde7eba276783bbbb529c4153` |
+| Order script address | `addr_test1wz8254xk7qqa5pqqxasaw5mavl0aul46yanc8wam22wyz5clzqshw` |
 
-### Live run on preprod (11 Dec 2026)
+### Live run on preprod (hardened pool, 13 Dec 2026)
 
 | Step | Result | Transaction |
 |---|---|---|
-| Launch Settings | Default parameters | [2345c0b1…](https://preprod.cardanoscan.io/transaction/2345c0b13edf04b93373e8282845d31bfb676e1d3046b9b5a8a326a0a7595697) |
-| Mint test USDM | | [0fa3e40f…](https://preprod.cardanoscan.io/transaction/0fa3e40f6d6ac8732215550610ba33816902c20d66870cb96c15496272ad191c) |
-| Create pool | 2,000 ADA / 800 USDM (0.4000) | [2f50acba…](https://preprod.cardanoscan.io/transaction/2f50acba464e7890d840287dffa7bc39ed73fe7a3777509994f293b3bf70dec6) |
-| 10 agents sell 5 ADA each in one window | 10 orders | [26908585…](https://preprod.cardanoscan.io/transaction/26908585a984da28d089f8fb668285e4ecbb8b3cff9c25eb35840cfb097fbf74) |
-| Batch 1 | 6 orders at one price, 0.392924; pool −2.93% → cooldown | [3b8ba338…](https://preprod.cardanoscan.io/transaction/3b8ba338baa0101d713b0ebb9094b50221b355ebc5461e270baacf15bbdaaa9c) |
-| Batch 2, after the cooldown | 4 orders at 0.383538; pool −1.84% | [2634f8d2…](https://preprod.cardanoscan.io/transaction/2634f8d2a00b694e174a25d763e876a71c3253a82ae70cd8b15fd8516ca39162) |
+| Launch Settings (11 Dec) | Default parameters | [2345c0b1…](https://preprod.cardanoscan.io/transaction/2345c0b13edf04b93373e8282845d31bfb676e1d3046b9b5a8a326a0a7595697) |
+| Create pool | 2,000 ADA / 800 USDM (0.4000) | [a5bf96ec…](https://preprod.cardanoscan.io/transaction/a5bf96ec92e4a3d562079da491b2b236de5252c2a2dc1e6fd6fb32352e6db740) |
+| 10 agents sell about 10 ADA each in one window | 10 orders | [order address](https://preprod.cardanoscan.io/address/addr_test1wz8254xk7qqa5pqqxasaw5mavl0aul46yanc8wam22wyz5clzqshw) |
+| Batch 1 | 3 orders at one price, 0.393504; pool −2.64% → cooldown | [003ce698…](https://preprod.cardanoscan.io/transaction/003ce69814a1128b32b2202d1109e83f698ecd56807d2e347a45bceb2241c6c2) |
+| Batch 2 | 2 orders at one price, 0.384293; pool −2.04% | [f9537967…](https://preprod.cardanoscan.io/transaction/f95379679124746085c99624d74dc27acad4c5042dfa4ac15de43dba5a4d0a87) |
+| Batch 3 | 3 orders at one price, 0.374877; pool −2.86% → cooldown | [431094a5…](https://preprod.cardanoscan.io/transaction/431094a56aeb1c8624468434261df9d9890cdef7a65e18f43350e3ff5c45dca2) |
+| Batch 4 | 2 orders at one price, 0.365780; pool −1.99% | [0c75a663…](https://preprod.cardanoscan.io/transaction/0c75a66371ef25b8ed85567f895f839eee06a18a4deb56c9f404455e1b8d8879) |
 
-Final pool state: 2,049 ADA / 780.925 USDM, spot price 0.381125. The full log is in [`demo-run/preprod-run.log`](../demo-run/preprod-run.log).
+The full log is in [`demo-run/preprod-run-v2.log`](../demo-run/preprod-run-v2.log). The first pool (11 Dec, [`demo-run/preprod-run.log`](../demo-run/preprod-run.log)) is retired: it had the two weaknesses described in [SECURITY.md](SECURITY.md#findings-from-our-own-review-fixed).
 
-This run shows all three rules on a public chain: one price per batch, the breaker stopping the first batch just under 3%, and the contract enforcing the cooldown before the rest cleared.
+This run shows all three rules on a public chain: one price per batch, the breaker stopping each batch under 3%, and the contract enforcing the wait between batches.
 
 ---
 
@@ -162,7 +164,7 @@ This run shows all three rules on a public chain: one price per batch, the break
 
 | Suite | Count | Where it runs |
 |---|---|---|
-| Aiken example tests (on-chain) | 54 | `just test` (on-chain stage) |
+| Aiken example tests (on-chain) | 62 | `just test` (on-chain stage) |
 | Aiken property tests (on-chain) | 9 × 100 random cases | `just test` (on-chain stage) |
 | Off-chain unit tests | 32 | `just test` (off-chain stage) |
 | End-to-end tests | 4 / 4 passing | local Yaci DevKit devnet |
@@ -291,7 +293,7 @@ Everything else (the validators, clearing maths, solver, simulator, CLI, tests a
 | Public repo created during the Hackathon Period | Yes (10 Dec, 18:51 UTC) |
 | First commit generated by cardano-init; uses contracts-library | Yes |
 | `just build` / `just test` pass, including devnet end-to-end tests | Yes (Linux/macOS/WSL) |
-| Tests written for our own validators | 54 on-chain examples + 9 property tests (954 checks), 32 off-chain, 4 end-to-end |
+| Tests written for our own validators | 62 on-chain examples + 9 property tests (962 checks), 32 off-chain, 4 end-to-end |
 | Validators on preprod; addresses and policy IDs in the README | Yes |
 | Frontend: one command, `.env.example`, external provider key | `just frontend`; Blockfrost or Koios |
 | Pitch with profitability, as a PDF in the repo | `docs/herd-breaker-pitch.pdf` |

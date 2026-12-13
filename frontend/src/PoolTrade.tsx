@@ -36,6 +36,14 @@ const HERD_N = 10;
 
 const fmt = (x: bigint) => (Number(x) / 1e6).toLocaleString("en-US", { maximumFractionDigits: 4 });
 
+/** Public indexers can lag a few seconds behind the chain, so a build may use a UTxO that was just spent. */
+function explain(e: unknown) {
+  const text = e instanceof Error ? e.message : String(e);
+  return /ledger refused|submitter's error/.test(text)
+    ? "the network did not accept the transaction, usually because the chain data was a few seconds old. Wait for the lists below to update, then try again."
+    : text;
+}
+
 /** An order prepared elsewhere (the MCP server links here): #/pool?side=sell&amount=5&min=1.8&minutes=60 */
 function formFromHash() {
   const q = new URLSearchParams(window.location.hash.split("?")[1] ?? "");
@@ -134,7 +142,7 @@ export default function PoolTrade() {
       setMsg({ text: `${label}. ${next}`, tx: built.txHash });
       setTimeout(refresh, 20_000);
     } catch (e) {
-      setMsg({ text: `${label} failed: ${e instanceof Error ? e.message : String(e)}` });
+      setMsg({ text: `${label} failed: ${explain(e)}` });
     } finally {
       setBusy(false);
     }
@@ -239,7 +247,7 @@ export default function PoolTrade() {
         {wallet && c && dep && (
           <div className="herd-box">
             <h3>Simulate a herd</h3>
-            <p className="sub">Act as {HERD_N} AI agents: place {HERD_N} sell orders in one transaction, all in the same window. Watch them clear together at one price, with the breaker and cooldown enforced by the contract.</p>
+            <p className="sub">Act as {HERD_N} AI agents: place {HERD_N} sell orders in one transaction, all in the same window. Watch them clear together at one price, with the breaker and cooldown enforced by the contract. These demo orders accept any price.</p>
             <div className="controls">
               <label className="field">ADA per agent
                 <input value={herdAda} onChange={(e) => setHerdAda(e.target.value)} inputMode="decimal" />

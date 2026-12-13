@@ -2,7 +2,7 @@
 
 This document lists who can attack the protocol, what each attacker can try, which on-chain check stops it, and which test proves the check works. Test names refer to [`on-chain/validators/tests.ak`](../on-chain/validators/tests.ak), [`on-chain/lib/hb/clearing.ak`](../on-chain/lib/hb/clearing.ak) and the property tests in [`on-chain/lib/hb/properties.ak`](../on-chain/lib/hb/properties.ak).
 
-Run them all with `just test`: 54 example tests plus 9 property tests at 100 random cases each, 954 checks in total.
+Run them all with `just test`: 62 example tests plus 9 property tests at 100 random cases each, 962 checks in total.
 
 ## Actors and trust
 
@@ -11,7 +11,7 @@ Run them all with `just test`: 54 example tests plus 9 property tests at 100 ran
 | Trader (order owner) | No | Place, cancel and refund their own orders |
 | Clearer | **No** | Build a `Clear` transaction for any waiting orders. Anyone may be a clearer; it is paid a fixed fee per order (`clearer_fee_lovelace`). |
 | Liquidity provider | No | Deposit and withdraw proportionally, for LP tokens |
-| Settings authority | Yes, for parameters only | Change the fee, window, cap, cooldown or pause flag through the contracts-library Settings UTxO. It cannot move user funds. |
+| Settings authority | Yes, for parameters only | Change the fee, window, cap, cooldown or pause flag through the contracts-library Settings UTxO. Hard limits in the contract bound every value, so it cannot take order payouts or pool reserves. |
 | Anyone else | No | Send arbitrary UTxOs to the script addresses; refund expired orders to their owners |
 
 The key design choice: **the clearer is never trusted.** It proposes a price and payouts off-chain, and the validator rejects anything that isn't exactly right.
@@ -36,10 +36,10 @@ The key design choice: **the clearer is never trusted.** It proposes a price and
 | Attack | On-chain check | Test(s) |
 |---|---|---|
 | Crash the price in one batch | `move_within`: the post-clear spot moves ≤ `max_batch_move_bps` from the window reference | `fail_breaker_beyond_cap`, `breaker_within_and_beyond`, **`prop_breaker_rejects_big_move`**, **`prop_breaker_no_move_ok`**, **`prop_breaker_monotone`** |
-| Clear before the window ends, splitting the herd into many prices | Validity range must start at or after `next_clear_at` | `fail_before_window` |
-| Clear again during the cooldown | Validity range must start after `cooldown_until` | `fail_during_cooldown` |
+| Clear before the window ends, splitting the herd into many prices | Validity range must start at least `window_ms` after the end of the last batch's range | `fail_before_window`, `fail_chained_batches_at_the_same_moment` |
+| Clear again during the cooldown | Validity range must start after `cooldown_until` | `fail_during_cooldown`, `fail_capped_batch_then_backdated_batch` |
 | Skip recording the cooldown after a capped batch | The new pool datum must set `cooldown_until` when the move ≥ `cap_trigger_bps` | `fail_cooldown_not_recorded`, `clear_sets_cooldown_when_near_cap` |
-| Use a long validity range to game time checks | Range length ≤ `max_validity_ms` (180 s) | `fail_long_validity_range` |
+| Use a long validity range to game time checks | Range length ≤ `max_validity_ms` (120 s) | `fail_long_validity_range` |
 | Fill an order after its deadline | Each order's deadline is checked against the validity range | `fail_order_past_deadline` |
 | Trade while the protocol is paused | `pause_orders` in Settings blocks clears | `fail_when_paused` |
 | Oversized batch that can't fit or blocks others | Number of orders ≤ `max_orders_per_batch` | `fail_too_many_orders`, `bench_clear_20_orders` |
@@ -99,17 +99,23 @@ Property tests run each statement on 100 random inputs per run, with amounts up 
 - **No secrets in the frontend.** The public site reads the chain through Koios via a same-origin proxy, with no keys.
 - **Secrets stay local.** `.env` is git-ignored; mnemonics and provider keys never leave the machine.
 
-## Open findings from our own review (13 Dec 2026)
+## Findings from our own review (fixed)
 
-| Finding | Severity | Planned fix |
-|---|---|---|
-| **Batches can be chained by back-dating.** A clear records the *start* of its validity range as `last_clear`, and that start may be up to 180 s in the past. After a quiet period, several clears can land at almost the same moment, so the pool can move by more than one window's limit. Each order's `min_out` still holds. | High | Record the *end* of the range instead |
-| **Settings values are not bounded on-chain.** A stolen Settings key could set a negative fee or a very large clearer fee and take funds. | High, needs the admin key | Hard limits in the validator |
+On 13 Dec 2026 we reviewed the deployed contract as an attacker. Each finding was first proven with a passing exploit test, then fixed, and the exploit kept as a regression test. The hardened pool is a new deployment; the first one is retired.
+
+| # | Severity | Finding | Fix | Regression tests |
+|---|---|---|---|---|
+| 1 | High | **Back-dated batches could be chained.** A clear recorded the *start* of its validity range as `last_clear`, and the start could be up to 180 s in the past. After a quiet period anyone could land several clears at almost the same moment, each just under the cooldown trigger, and move the pool well past 3%. `min_out` still held for every order. | `last_clear` and `cooldown_until` count from the **end** of the range. The chain had not passed that time when the batch landed, so the wait is always real time. | `fail_chained_batches_at_the_same_moment`, `fail_capped_batch_then_backdated_batch`, `fail_lower_bound_recorded_as_last_clear`, `clear_after_window_from_upper_bound` |
+| 2 | High, needs the Settings key | **Settings values had no on-chain limits.** A stolen key could set a huge clearer fee and take a buyer's payout, or a negative swap fee and drain the pool. | `within_limits` in `protocol_settings.ak`: hard limits checked on every clear | `fail_admin_clearer_fee_takes_payout`, `fail_negative_fee`, `limits_reject_values_that_take_funds_or_disable_the_breaker`, `limits_accept_the_live_values` |
+
+Hard limits: swap fee 0 to 3%, breaker at most 10% per batch, cooldown trigger above 0 and never above the breaker, price tick at most 0.5%, clearer fee at most 0.5 ADA per order, window no longer than the cooldown, cooldown at most one day.
 
 ## Known limits and residual risks
 
 - **No external audit yet.** contracts-library is pre-release (v0.x) and unaudited, as its authors state.
-- **Settings authority is a single key on preprod.** It can change every parameter, and the contract sets no limits on them (see open findings). For mainnet it should be a multisig with a time-lock (`applyDelay`).
+- **Settings authority is a single key on preprod.** Inside the hard limits it can still change the fee, switch the cooldown off, or pause trading, and with `applyDelay = 0` a change applies at once. Cancel, refund and withdraw always work. For mainnet it should be a multisig with a time-lock (`applyDelay`).
+- **Reserves can shift between batches.** A liquidity provider can deposit or withdraw unevenly, at their own loss, which changes the pool price without a batch. The next batch must still end within the breaker of the last reference price.
+- **A clearer can slow the pool a little.** The next window counts from the end of the batch's validity range, which may be up to 120 s ahead.
 - **Arbitrage is assumed, not enforced.** The cooldown gives arbitrageurs time to refill the pool, but the protocol can't force them to.
 - **Batch size limits.** About 15–20 orders fit in one transaction; a larger herd takes more windows.
 - **Clearer liveness.** If no clearer runs, orders wait; owners can still cancel or let them expire for a refund.

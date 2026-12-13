@@ -51,7 +51,7 @@ Copy the transaction hashes from the output into the form (step 3) and the READM
 | 0:50 | Scroll: Batch / Breaker / Cooldown | “Herd Breaker batches orders in the same window at one fair price, caps the move at 3% per window, then cools down so arbitrage can refill the pool.” |
 | 1:20 | Herd Lab, move the sliders | “Same panic, side by side. The worst-off agent gets 0.3922 instead of 0.3635, and the pool never drops more than 3% per window.” |
 | 1:50 | Terminal: `npm start -- clear`, then the tx on a preprod explorer | “The clearer proposes the price off-chain. The Aiken contract checks every payout, the price, the cap and the cooldown before it accepts the batch.” |
-| 2:30 | Test output: 954 on-chain checks, 4/4 e2e | “54 attack tests plus property tests on random inputs, 954 on-chain checks, and end-to-end tests on a devnet.” |
+| 2:30 | Test output: 962 on-chain checks, 4/4 e2e | “62 attack and happy-path tests plus property tests on random inputs, 962 on-chain checks, and end-to-end tests on a devnet.” |
 | 2:50 | Closing slide | “Herd Breaker: fair prices, calm pools.” |
 
 ## 3. Form answers
@@ -70,15 +70,18 @@ Copy the transaction hashes from the output into the form (step 3) and the READM
 
 **Tech:** Aiken (Plutus V3), contracts-library Settings, MeshJS 2, React + three.js frontend, Yaci DevKit devnet.
 
-**Testing:** 954 on-chain checks (54 example tests + 9 property tests × 100 random cases), 32 off-chain unit tests, 4/4 end-to-end tests on a devnet. Threat model: docs/SECURITY.md.
+**Testing:** 962 on-chain checks (62 example tests + 9 property tests × 100 random cases), 32 off-chain unit tests, 4/4 end-to-end tests on a devnet. Threat model: docs/SECURITY.md.
 
 **Devnet run (CLI, 11 Dec 2026):** 10 agents sold 10 ADA each in one window; one transaction cleared all 10 at 0.394902 USDM/ADA, pool moved -1.95% (cap 3%). Full log: `demo-run/devnet-run.log`.
 
-**Live on preprod (11 Dec 2026):** a 10-agent panic, capped and cooled down on-chain. Full log: `demo-run/preprod-run.log`.
-- Settings: [2345c0b13e…](https://preprod.cardanoscan.io/transaction/2345c0b13edf04b93373e8282845d31bfb676e1d3046b9b5a8a326a0a7595697)
-- Pool created (2,000 ADA / 800 USDM): [2f50acba46…](https://preprod.cardanoscan.io/transaction/2f50acba464e7890d840287dffa7bc39ed73fe7a3777509994f293b3bf70dec6)
-- 10 agents place sell orders: [26908585a9…](https://preprod.cardanoscan.io/transaction/26908585a984da28d089f8fb668285e4ecbb8b3cff9c25eb35840cfb097fbf74)
-- Batch 1, 6 orders at one price 0.392924, pool −2.93% → cooldown: [3b8ba338ba…](https://preprod.cardanoscan.io/transaction/3b8ba338baa0101d713b0ebb9094b50221b355ebc5461e270baacf15bbdaaa9c)
-- Batch 2 after cooldown, 4 orders at 0.383538: [2634f8d2a0…](https://preprod.cardanoscan.io/transaction/2634f8d2a00b694e174a25d763e876a71c3253a82ae70cd8b15fd8516ca39162)
+**Live on preprod (hardened pool, 13 Dec 2026):** a 10-agent panic, capped and cooled down on-chain. Full log: `demo-run/preprod-run-v2.log`.
+- Settings: [2345c0b1…](https://preprod.cardanoscan.io/transaction/2345c0b13edf04b93373e8282845d31bfb676e1d3046b9b5a8a326a0a7595697)
+- Pool created (2,000 ADA / 800 USDM): [a5bf96ec…](https://preprod.cardanoscan.io/transaction/a5bf96ec92e4a3d562079da491b2b236de5252c2a2dc1e6fd6fb32352e6db740)
+- Batch 1, 3 orders at one price 0.393504, pool −2.64% → cooldown: [003ce698…](https://preprod.cardanoscan.io/transaction/003ce69814a1128b32b2202d1109e83f698ecd56807d2e347a45bceb2241c6c2)
+- Batch 2, 2 orders at one price 0.384293, pool −2.04%: [f9537967…](https://preprod.cardanoscan.io/transaction/f95379679124746085c99624d74dc27acad4c5042dfa4ac15de43dba5a4d0a87)
+- Batch 3, 3 orders at one price 0.374877, pool −2.86% → cooldown: [431094a5…](https://preprod.cardanoscan.io/transaction/431094a56aeb1c8624468434261df9d9890cdef7a65e18f43350e3ff5c45dca2)
+- Batch 4, 2 orders at one price 0.365780, pool −1.99%: [0c75a663…](https://preprod.cardanoscan.io/transaction/0c75a66371ef25b8ed85567f895f839eee06a18a4deb56c9f404455e1b8d8879)
+
+**Security review:** we attacked our own contract, found two weaknesses, fixed them with regression tests and redeployed (docs/SECURITY.md).
 
 **Team:** Lakshmi Kanth S (solo)

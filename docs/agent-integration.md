@@ -13,7 +13,7 @@ npx tsx examples/agent.ts 5      # sell 5 ADA on preprod
 
 It reads the same root `.env` as the CLI: `CARDANO_NETWORK=preprod`, `MNEMONIC` for a test wallet, and a provider. The provider is `CHAIN_PROVIDER=koios` (no key needed) or `DEMETER_API_KEY`. It also reads `settings.json` and `pool.json`, which you can rebuild from `frontend/public/deployment.preprod.json`.
 
-Verified on preprod (11 Dec 2026):
+Verified on the first preprod pool (11 Dec 2026):
 
 ```
 pool price 0.381125 USDM/ADA, breaker 3% per window
